@@ -394,4 +394,10 @@ test('detectPlatform identifies Squarespace and WordPress from audit assets', ()
     speed: null
   });
   assert.equal(wp.id, 'wordpress');
+
+  const sk = detectPlatform({
+    crawl: { pages: [{ url: 'https://example.com/', images: [], internalLinks: [], externalLinks: [] }] },
+    speed: { results: { mobile: { opportunities: [{ items: [{ url: 'https://example.com/_app/immutable/entry/app.abc.js' }] }] } } }
+  });
+  assert.equal(sk.id, 'sveltekit');
 });

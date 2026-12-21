@@ -145,6 +145,20 @@ const PLATFORM_DETECTORS = [
       'Hydration: Verify interactive islands only hydrate when needed (`client:visible` or `client:idle`).'
     ],
     conclusion: 'Fixing the flagged metadata and image dimensions will bring an Astro site close to 100 across both SEO and Core Web Vitals.'
+  },
+  {
+    id: 'sveltekit',
+    name: 'SvelteKit',
+    markers: ['/_app/immutable/', '__sveltekit', 'data-sveltekit-'],
+    intro: 'This site appears to be built with SvelteKit. SvelteKit compiles components cleanly with minimal runtime overhead, so SEO and speed wins typically focus on `<svelte:head>` metadata, image optimisation, and prerendering static routes.',
+    platformLimits: [],
+    howToFix: [
+      'Metadata & OG: Render unique `<title>`, `<meta name="description">`, canonical link, and Open Graph tags inside `<svelte:head>` on every route (or via a shared layout helper).',
+      'Images & LCP: Use `@sveltejs/enhanced-img` (`<enhanced:img>`) or explicit `width`/`height` with `fetchpriority="high"` on above-the-fold hero images to avoid layout shifts.',
+      'Prerendering & Caching: Add `export const prerender = true` on marketing/content routes for near-instant TTFB and fast mobile FCP.',
+      'Code splitting: Keep heavy third-party libraries dynamically imported inside `onMount` so they do not bloat the initial route chunk.'
+    ],
+    conclusion: 'Ensure every route outputs complete `<svelte:head>` metadata and one `<h1>`, then optimise the LCP image and any oversized route chunks flagged in Lighthouse.'
   }
 ];
 

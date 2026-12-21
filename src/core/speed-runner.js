@@ -77,7 +77,74 @@ function formatScore(raw) {
 }
 
 /**
- * Extract structured Core Web Vitals, category scores, and top opportunities from a Lighthouse LHR.
+ * Extract compact, developer-friendly culprit items from a Lighthouse audit.
+ */
+function extractOpportunityItems(audit) {
+  const rawItems = audit?.details?.items;
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+
+  return rawItems
+    .slice(0, 6)
+    .map((item) => {
+      const url = typeof item.url === 'string' ? item.url : '';
+      const node = item.node && typeof item.node === 'object'
+        ? (item.node.snippet || item.node.selector || item.node.nodeLabel || '')
+        : '';
+      const wastedBytes = Math.round(item.wastedBytes || 0);
+      const wastedMs = Math.round(item.wastedMs || 0);
+      const totalBytes = Math.round(item.totalBytes || 0);
+      return { url, node, wastedBytes, wastedMs, totalBytes };
+    })
+    .filter((i) => i.url || i.node);
+}
+
+/**
+ * Extract LCP element and CLS layout-shift culprits from Lighthouse diagnostics.
+ */
+function extractDiagnosticCulprits(audits) {
+  let lcpElement = null;
+  const lcpAudit = audits['largest-contentful-paint-element'];
+  if (lcpAudit?.details?.items?.length) {
+    // Lighthouse nests LCP node inside a table section or directly in items[0].node
+    const flat = [];
+    for (const entry of lcpAudit.details.items) {
+      if (entry?.node) flat.push(entry);
+      else if (Array.isArray(entry?.items)) {
+        for (const sub of entry.items) {
+          if (sub?.node) flat.push(sub);
+        }
+      }
+    }
+    const first = flat[0];
+    if (first?.node) {
+      lcpElement = {
+        selector: first.node.selector || '',
+        snippet: (first.node.snippet || '').slice(0, 220),
+        label: first.node.nodeLabel || ''
+      };
+    }
+  }
+
+  const clsCulprits = [];
+  const clsAudit = audits['layout-shift-elements'] || audits['layout-shifts'];
+  if (clsAudit?.details?.items?.length) {
+    for (const item of clsAudit.details.items.slice(0, 5)) {
+      const score = typeof item.score === 'number' ? Number(item.score.toFixed(3)) : null;
+      const selector = item.node?.selector || '';
+      const snippet = (item.node?.snippet || '').slice(0, 200);
+      const label = item.node?.nodeLabel || '';
+      if (selector || snippet || label || score) {
+        clsCulprits.push({ score, selector, snippet, label });
+      }
+    }
+  }
+
+  return { lcpElement, clsCulprits };
+}
+
+/**
+ * Extract structured Core Web Vitals, category scores, top opportunities with
+ * offending file URLs, and LCP/CLS culprit elements from a Lighthouse LHR.
  */
 function parseLighthouseResult(lhr, formFactor) {
   const audits = lhr.audits || {};
@@ -131,7 +198,7 @@ function parseLighthouseResult(lhr, formFactor) {
     TTFB: {
       label: 'Time to First Byte',
       shortLabel: 'TTFB',
-      displayValue: audits['server-response-time']?.displayValue || 'N/A',
+      displayValue: ttfbVal !== null ? `${Math.round(ttfbVal)} ms` : (audits['server-response-time']?.displayValue || 'N/A'),
       numericValue: ttfbVal,
       rating: rateVital('TTFB', ttfbVal)
     },
@@ -151,14 +218,13 @@ function parseLighthouseResult(lhr, formFactor) {
     seo: formatScore(categories.seo?.score)
   };
 
-  // Top actionable opportunities with estimated savings
+  // Top actionable opportunities with estimated savings and offending URLs
   const opportunities = Object.values(audits)
     .filter((a) => {
       if (!a || a.score === null || a.score >= 0.9) return false;
-      const isOpp = a.details?.type === 'opportunity' ||
-        (a.details?.overallSavingsMs && a.details.overallSavingsMs > 0) ||
-        (a.details?.overallSavingsBytes && a.details.overallSavingsBytes > 0);
-      return isOpp;
+      const savingsMs = Math.round(a.details?.overallSavingsMs || 0);
+      const savingsBytes = Math.round(a.details?.overallSavingsBytes || 0);
+      return savingsMs > 0 || savingsBytes > 0;
     })
     .map((a) => ({
       id: a.id,
@@ -167,10 +233,13 @@ function parseLighthouseResult(lhr, formFactor) {
       displayValue: a.displayValue || '',
       score: formatScore(a.score),
       savingsMs: Math.round(a.details?.overallSavingsMs || 0),
-      savingsBytes: Math.round(a.details?.overallSavingsBytes || 0)
+      savingsBytes: Math.round(a.details?.overallSavingsBytes || 0),
+      items: extractOpportunityItems(a)
     }))
     .sort((a, b) => (b.savingsMs - a.savingsMs) || (b.savingsBytes - a.savingsBytes))
     .slice(0, 12);
+
+  const { lcpElement, clsCulprits } = extractDiagnosticCulprits(audits);
 
   return {
     formFactor,
@@ -180,7 +249,9 @@ function parseLighthouseResult(lhr, formFactor) {
     lighthouseVersion: lhr.lighthouseVersion,
     categoryScores,
     coreWebVitals,
-    opportunities
+    opportunities,
+    lcpElement,
+    clsCulprits
   };
 }
 

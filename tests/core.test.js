@@ -11,7 +11,7 @@ const {
   parseHtmlPage
 } = require('../src/core/crawler');
 const { evaluateSeoRules } = require('../src/core/seo-rules');
-const { detectChromePath } = require('../src/core/speed-runner');
+const { detectChromePath, parseLighthouseResult } = require('../src/core/speed-runner');
 const { generateHtmlReport, generateWikiNoteJson } = require('../src/core/reporter');
 const { buildAdvisorPrompt } = require('../src/core/ai-advisor');
 
@@ -205,4 +205,72 @@ test('evaluateSeoRules flags critical/warning/info issues and computes weighted 
 test('detectChromePath finds system chromium on this host', () => {
   const detected = detectChromePath();
   assert.ok(detected === null || typeof detected === 'string');
+});
+
+test('parseLighthouseResult extracts culprit URLs, LCP/CLS elements, clean TTFB, and filters 0-saving noise', () => {
+  const mockLhr = {
+    requestedUrl: 'https://example.com/',
+    finalDisplayedUrl: 'https://example.com/',
+    fetchTime: '2026-12-21T06:30:00.000Z',
+    lighthouseVersion: '12.4.0',
+    categories: {
+      performance: { score: 0.43 },
+      accessibility: { score: 0.96 },
+      'best-practices': { score: 0.96 },
+      seo: { score: 0.85 }
+    },
+    audits: {
+      'largest-contentful-paint': { numericValue: 10200, displayValue: '10.2 s' },
+      'cumulative-layout-shift': { numericValue: 0.289, displayValue: '0.289' },
+      'total-blocking-time': { numericValue: 180, displayValue: '180 ms' },
+      'first-contentful-paint': { numericValue: 4800, displayValue: '4.8 s' },
+      'server-response-time': { numericValue: 110.4, displayValue: 'Root document took 110 ms' },
+      'speed-index': { numericValue: 6000, displayValue: '6.0 s' },
+      'unused-javascript': {
+        id: 'unused-javascript',
+        title: 'Reduce unused JavaScript',
+        description: 'Remove unused JS',
+        displayValue: 'Est savings of 339 KiB',
+        score: 0.2,
+        details: {
+          type: 'opportunity',
+          overallSavingsMs: 1540,
+          overallSavingsBytes: 347000,
+          items: [
+            { url: 'https://example.com/bundle.js', wastedBytes: 220000, totalBytes: 300000 }
+          ]
+        }
+      },
+      'render-blocking-resources': {
+        id: 'render-blocking-resources',
+        title: 'Eliminate render-blocking resources',
+        description: 'None saved',
+        displayValue: 'Est savings of 0 ms',
+        score: 0.5,
+        details: { type: 'opportunity', overallSavingsMs: 0, overallSavingsBytes: 0, items: [] }
+      },
+      'largest-contentful-paint-element': {
+        details: {
+          items: [
+            { items: [{ node: { selector: 'img.hero', snippet: '<img class="hero" src="/hero.jpg">', nodeLabel: 'Hero image' } }] }
+          ]
+        }
+      },
+      'layout-shift-elements': {
+        details: {
+          items: [
+            { score: 0.24, node: { selector: 'div.banner', snippet: '<div class="banner">', nodeLabel: 'Banner' } }
+          ]
+        }
+      }
+    }
+  };
+
+  const parsed = parseLighthouseResult(mockLhr, 'mobile');
+  assert.equal(parsed.coreWebVitals.TTFB.displayValue, '110 ms');
+  assert.equal(parsed.opportunities.length, 1);
+  assert.equal(parsed.opportunities[0].items[0].url, 'https://example.com/bundle.js');
+  assert.equal(parsed.lcpElement.selector, 'img.hero');
+  assert.equal(parsed.clsCulprits.length, 1);
+  assert.equal(parsed.clsCulprits[0].score, 0.24);
 });

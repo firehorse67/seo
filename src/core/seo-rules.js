@@ -548,6 +548,11 @@ function evaluateSeoRules(crawlResult) {
     if (!page.openGraph.image) ogMissing.push('og:image');
 
     if (ogMissing.length > 0) {
+      const ogRecs = ogMissing.map((tag) => {
+        if (tag === 'og:image') return '<meta property="og:image" content="https://..."> (1200×630 recommended)';
+        if (tag === 'og:description') return '<meta property="og:description" content="...">';
+        return '<meta property="og:title" content="...">';
+      });
       fail({
         id: 'og-tags-missing',
         category: CONTENT,
@@ -555,7 +560,7 @@ function evaluateSeoRules(crawlResult) {
         title: `Missing Open Graph tag(s): ${ogMissing.join(', ')}`,
         url: page.url,
         whyItMatters: 'Open Graph metadata controls how links appear when shared on Slack, LinkedIn, Facebook, and Discord.',
-        recommendation: 'Add og:title, og:description, and a high-resolution og:image (1200×630 recommended) in <head>.',
+        recommendation: `Add the missing tag${ogMissing.length > 1 ? 's' : ''} in <head>: ${ogRecs.join(', ')}.`,
         evidence: `Missing: ${ogMissing.join(', ')}`,
         impact: (ogMissing.length * 3) * pageScale
       });

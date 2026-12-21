@@ -373,13 +373,32 @@
         </div>
       `).join('');
 
-      const oppsRows = (data.opportunities || []).map((o) => `
+      const oppsRows = (data.opportunities || []).map((o) => {
+        const itemsHtml = (o.items && o.items.length)
+          ? `<ul class="culprit-list">${o.items.map((item) => {
+              const target = item.url || item.node;
+              const stats = [
+                item.wastedMs ? `${item.wastedMs} ms` : '',
+                item.wastedBytes ? `-${formatBytes(item.wastedBytes)}` : ''
+              ].filter(Boolean).join(', ');
+              return `<li><code>${escapeHtml(target)}</code>${stats ? ` <span class="muted">(${escapeHtml(stats)})</span>` : ''}</li>`;
+            }).join('')}</ul>`
+          : '';
+        return `
         <tr>
-          <td><strong>${escapeHtml(o.title)}</strong></td>
+          <td><strong>${escapeHtml(o.title)}</strong>${itemsHtml}</td>
           <td class="muted">${escapeHtml(o.displayValue)}</td>
           <td>${o.savingsMs ? `${o.savingsMs} ms` : ''}${o.savingsMs && o.savingsBytes ? ' · ' : ''}${o.savingsBytes ? formatBytes(o.savingsBytes) : ''}</td>
         </tr>
-      `).join('') || '<tr><td colspan="3" class="muted">No significant opportunities flagged.</td></tr>';
+      `;
+      }).join('') || '<tr><td colspan="3" class="muted">No significant opportunities flagged.</td></tr>';
+
+      const lcpHtml = data.lcpElement
+        ? `<div class="diag-card"><div class="card-label">LCP Element</div><div class="issue-evidence">${escapeHtml(data.lcpElement.snippet || data.lcpElement.selector || data.lcpElement.label)}</div></div>`
+        : '';
+      const clsHtml = (data.clsCulprits && data.clsCulprits.length)
+        ? `<div class="diag-card"><div class="card-label">Layout Shift (CLS) Culprits</div><ul class="culprit-list">${data.clsCulprits.map((c) => `<li><code>${escapeHtml(c.snippet || c.selector || c.label || 'element')}</code>${c.score !== null ? ` <span class="muted">(shift ${c.score})</span>` : ''}</li>`).join('')}</ul></div>`
+        : '';
 
       return `
         <div class="card speed-section-card">
@@ -395,10 +414,11 @@
           </div>
           <div class="card-label">Core Web Vitals &amp; Metrics</div>
           <div class="cwv-grid">${vitalsHtml}</div>
-          <div class="card-label">Top Actionable Opportunities</div>
+          ${lcpHtml || clsHtml ? `<div class="diag-grid">${lcpHtml}${clsHtml}</div>` : ''}
+          <div class="card-label">Top Actionable Opportunities &amp; Offending Files</div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Opportunity</th><th>Current Impact</th><th>Est. Savings</th></tr></thead>
+              <thead><tr><th>Opportunity &amp; Offending Files</th><th>Current Impact</th><th>Est. Savings</th></tr></thead>
               <tbody>${oppsRows}</tbody>
             </table>
           </div>

@@ -43,6 +43,47 @@ function formatAuDateTime(input) {
 }
 
 /**
+ * Build a concise, plain-English priority list combining the highest-impact
+ * SEO issues and worst Lighthouse/Core Web Vitals findings.
+ */
+function buildTopPriorities(audit) {
+  const priorities = [];
+  const seo = audit.seo;
+  const speed = audit.speed;
+
+  if (seo?.issues?.length) {
+    for (const issue of seo.issues.filter((i) => i.severity === 'Critical').slice(0, 2)) {
+      priorities.push(`SEO (${issue.severity}): ${issue.title} — ${issue.recommendation}`);
+    }
+  }
+
+  const mobile = speed?.results?.mobile;
+  if (mobile) {
+    const perf = mobile.categoryScores?.performance;
+    const lcp = mobile.coreWebVitals?.LCP;
+    const cls = mobile.coreWebVitals?.CLS;
+    if (perf !== null && perf !== undefined && perf < 70) {
+      const topOpp = mobile.opportunities?.[0];
+      const oppNote = topOpp
+        ? ` Top opportunity: ${topOpp.title}${topOpp.savingsMs ? ` (~${topOpp.savingsMs} ms)` : ''}${topOpp.savingsBytes ? ` (~${formatBytes(topOpp.savingsBytes)})` : ''}.`
+        : '';
+      priorities.push(`Mobile Performance is ${perf}/100 (LCP ${lcp?.displayValue || 'N/A'}, CLS ${cls?.displayValue || 'N/A'}).${oppNote}`);
+    } else if (lcp?.rating === 'poor' || cls?.rating === 'poor') {
+      priorities.push(`Mobile Core Web Vitals need attention (LCP ${lcp?.displayValue || 'N/A'}, CLS ${cls?.displayValue || 'N/A'}).`);
+    }
+  }
+
+  if (priorities.length < 3 && seo?.issues?.length) {
+    for (const issue of seo.issues.filter((i) => i.severity === 'Warning')) {
+      if (priorities.length >= 3) break;
+      priorities.push(`SEO (${issue.severity}): ${issue.title} — ${issue.recommendation}`);
+    }
+  }
+
+  return priorities.slice(0, 4);
+}
+
+/**
  * Generate a clean, self-contained HTML audit report with no external dependencies.
  */
 function generateHtmlReport(audit) {
@@ -51,6 +92,10 @@ function generateHtmlReport(audit) {
   const seo = audit.seo;
   const crawl = audit.crawl;
   const speed = audit.speed;
+  const topPriorities = buildTopPriorities(audit);
+  const prioritiesHtml = topPriorities.length
+    ? `<div class="card priority-card"><h3>Top Priorities</h3><ol class="priority-list">${topPriorities.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol></div>`
+    : '';
 
   const categoryCards = seo
     ? Object.values(seo.categories).map((cat) => `
@@ -101,13 +146,32 @@ function generateHtmlReport(audit) {
         </div>
       `).join('');
 
-      const opps = (data.opportunities || []).map((o) => `
+      const opps = (data.opportunities || []).map((o) => {
+        const itemsHtml = (o.items && o.items.length)
+          ? `<ul class="culprit-list">${o.items.map((item) => {
+              const target = item.url || item.node;
+              const stats = [
+                item.wastedMs ? `${item.wastedMs} ms` : '',
+                item.wastedBytes ? `-${formatBytes(item.wastedBytes)}` : ''
+              ].filter(Boolean).join(', ');
+              return `<li><code>${escapeHtml(target)}</code>${stats ? ` <span class="muted">(${escapeHtml(stats)})</span>` : ''}</li>`;
+            }).join('')}</ul>`
+          : '';
+        return `
         <tr>
-          <td><strong>${escapeHtml(o.title)}</strong></td>
+          <td><strong>${escapeHtml(o.title)}</strong>${itemsHtml}</td>
           <td>${escapeHtml(o.displayValue)}</td>
           <td>${o.savingsMs ? `${o.savingsMs} ms` : ''}${o.savingsMs && o.savingsBytes ? ' · ' : ''}${o.savingsBytes ? formatBytes(o.savingsBytes) : ''}</td>
         </tr>
-      `).join('') || '<tr><td colspan="3" class="muted">No major opportunities flagged.</td></tr>';
+      `;
+      }).join('') || '<tr><td colspan="3" class="muted">No major opportunities flagged.</td></tr>';
+
+      const lcpHtml = data.lcpElement
+        ? `<div class="card diag-card"><div class="card-label">LCP Element</div><div class="evidence">${escapeHtml(data.lcpElement.snippet || data.lcpElement.selector || data.lcpElement.label)}</div></div>`
+        : '';
+      const clsHtml = (data.clsCulprits && data.clsCulprits.length)
+        ? `<div class="card diag-card"><div class="card-label">Layout Shift (CLS) Culprits</div><ul class="culprit-list">${data.clsCulprits.map((c) => `<li><code>${escapeHtml(c.snippet || c.selector || c.label || 'element')}</code>${c.score !== null ? ` <span class="muted">(shift ${c.score})</span>` : ''}</li>`).join('')}</ul></div>`
+        : '';
 
       return `
         <div class="section-sub">
@@ -119,8 +183,9 @@ function generateHtmlReport(audit) {
             <div class="card"><div class="card-label">SEO</div><div class="score-big" style="color:${scoreColor(data.categoryScores.seo)}">${data.categoryScores.seo ?? '—'}</div></div>
           </div>
           <div class="grid-vitals">${vitals}</div>
+          ${lcpHtml || clsHtml ? `<div class="diag-grid">${lcpHtml}${clsHtml}</div>` : ''}
           <table>
-            <thead><tr><th>Opportunity</th><th>Impact</th><th>Est. Savings</th></tr></thead>
+            <thead><tr><th>Opportunity &amp; Offending Files</th><th>Impact</th><th>Est. Savings</th></tr></thead>
             <tbody>${opps}</tbody>
           </table>
         </div>
@@ -170,9 +235,21 @@ function generateHtmlReport(audit) {
   .status.ok { color: #34d399; }
   .status.warn { color: #fbbf24; }
   .status.bad { color: #f87171; }
+  .priority-card { border-left: 4px solid #38bdf8; margin-bottom: 20px; }
+  .priority-card h3 { margin: 0 0 8px; color: #e2e8f0; }
+  .priority-list { margin: 0; padding-left: 20px; font-size: 13px; }
+  .priority-list li { margin-bottom: 5px; }
+  .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .diag-card { padding: 12px 14px; }
+  .culprit-list { margin: 6px 0 0; padding-left: 16px; font-size: 11px; list-style: disc; }
+  .culprit-list li { margin-bottom: 3px; word-break: break-all; }
+  .culprit-list code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   @media print {
     body { background: #fff; color: #0f172a; padding: 16px; }
+    .grid-4 { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .grid-vitals { grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .card, .vital, table { background: #f8fafc; border-color: #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+    .priority-card h3 { color: #0f172a; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     h2, h3 { break-after: avoid; page-break-after: avoid; }
     th { background: #e2e8f0; color: #0f172a; }
@@ -194,6 +271,8 @@ function generateHtmlReport(audit) {
     </div>
     ${seo ? `<div class="overall"><div class="card-label">SEO Score</div><div class="overall-score" style="color:${scoreColor(seo.score)}">${seo.score}</div><div class="muted">Grade ${escapeHtml(seo.grade)}</div></div>` : ''}
   </header>
+
+  ${prioritiesHtml}
 
   ${seo ? `
     <h2>SEO Overview</h2>
@@ -351,6 +430,16 @@ function generateWikiNoteJson(audit) {
         '| --- | --- | --- |',
         ...vitalRows
       ];
+      if (data.lcpElement) {
+        speedLines.push('', `**LCP Element:** \`${(data.lcpElement.snippet || data.lcpElement.selector || data.lcpElement.label).replace(/`/g, "'")}\``);
+      }
+      if (data.clsCulprits?.length) {
+        speedLines.push('', '### Layout Shift (CLS) Culprits', '');
+        for (const c of data.clsCulprits) {
+          const desc = (c.snippet || c.selector || c.label || 'element').replace(/`/g, "'");
+          speedLines.push(`- \`${desc}\`${c.score !== null ? ` (shift ${c.score})` : ''}`);
+        }
+      }
       if (data.opportunities?.length) {
         speedLines.push('', '### Top Opportunities', '');
         for (const o of data.opportunities) {
@@ -359,6 +448,16 @@ function generateWikiNoteJson(audit) {
             o.savingsBytes ? formatBytes(o.savingsBytes) : ''
           ].filter(Boolean).join(', ');
           speedLines.push(`- **${o.title}**${o.displayValue ? ` — ${o.displayValue}` : ''}${savings ? ` (est. savings: ${savings})` : ''}`);
+          if (o.items?.length) {
+            for (const item of o.items) {
+              const target = (item.url || item.node).replace(/`/g, "'");
+              const stats = [
+                item.wastedMs ? `${item.wastedMs} ms` : '',
+                item.wastedBytes ? `-${formatBytes(item.wastedBytes)}` : ''
+              ].filter(Boolean).join(', ');
+              speedLines.push(`  - \`${target}\`${stats ? ` (${stats})` : ''}`);
+            }
+          }
         }
       }
       sections.push(speedLines.join('\n'));

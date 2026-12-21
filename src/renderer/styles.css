@@ -614,6 +614,32 @@ td.wrap { word-break: break-all; max-width: 340px; }
 
 .cwv-val { font-size: 20px; font-weight: 700; margin: 2px 0; }
 
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.diag-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.culprit-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  list-style: disc;
+}
+
+.culprit-list li {
+  margin-bottom: 3px;
+  word-break: break-all;
+}
+
 /* AI Output */
 .ai-output {
   margin-top: 14px;

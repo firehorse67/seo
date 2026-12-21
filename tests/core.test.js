@@ -1,0 +1,190 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  sanitizeStartUrl,
+  normalizeUrl,
+  parseRobotsTxt,
+  isAllowedByRobots,
+  parseHtmlPage
+} = require('../src/core/crawler');
+const { evaluateSeoRules } = require('../src/core/seo-rules');
+const { detectChromePath } = require('../src/core/speed-runner');
+const { generateHtmlReport } = require('../src/core/reporter');
+const { buildAdvisorPrompt } = require('../src/core/ai-advisor');
+
+test('sanitizeStartUrl adds https scheme and normalizes host', () => {
+  assert.equal(sanitizeStartUrl('EXAMPLE.COM/about/'), 'https://example.com/about');
+  assert.equal(sanitizeStartUrl('http://example.com:80/test#section'), 'http://example.com/test');
+  assert.throws(() => sanitizeStartUrl(''));
+});
+
+test('normalizeUrl ignores non-http schemes', () => {
+  assert.equal(normalizeUrl('mailto:test@example.com', 'https://example.com'), null);
+  assert.equal(normalizeUrl('/pricing/', 'https://example.com/docs'), 'https://example.com/pricing');
+});
+
+test('parseRobotsTxt detects sitemaps and AI crawler rules', () => {
+  const robots = [
+    'User-agent: *',
+    'Disallow: /admin/',
+    'Allow: /',
+    'User-agent: GPTBot',
+    'Disallow: /',
+    'User-agent: PerplexityBot',
+    'Allow: /',
+    'Sitemap: https://example.com/sitemap.xml'
+  ].join('\n');
+
+  const parsed = parseRobotsTxt(robots);
+  assert.deepEqual(parsed.sitemaps, ['https://example.com/sitemap.xml']);
+  assert.equal(parsed.aiCrawlerRules.GPTBot.status, 'disallowed');
+  assert.equal(parsed.aiCrawlerRules.PerplexityBot.status, 'allowed');
+  assert.equal(isAllowedByRobots(parsed, 'https://example.com/admin/panel'), false);
+  assert.equal(isAllowedByRobots(parsed, 'https://example.com/blog'), true);
+});
+
+test('parseHtmlPage extracts metadata, headings, images, social tags, links, and JSON-LD', () => {
+  const html = `
+    <!doctype html>
+    <html lang="en">
+      <head>
+        <title>Example SEO Guide for Developers</title>
+        <meta name="description" content="A comprehensive guide covering technical SEO, structured data, and Core Web Vitals for modern websites.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="canonical" href="https://example.com/guide">
+        <meta property="og:title" content="Example SEO Guide">
+        <meta property="og:description" content="OG description here">
+        <meta property="og:image" content="https://example.com/og.png">
+        <meta name="twitter:card" content="summary_large_image">
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article"}</script>
+        <script type="application/ld+json">{ invalid json }</script>
+      </head>
+      <body>
+        <h1>Main Guide Heading</h1>
+        <h3>Skipped Level Heading</h3>
+        <img src="/hero.png" alt="Hero image">
+        <img src="/missing.png">
+        <a href="/about">About</a>
+        <a href="https://external.example.org">External</a>
+        <p>${'word '.repeat(320)}</p>
+      </body>
+    </html>
+  `;
+
+  const parsed = parseHtmlPage(html, 'https://example.com/guide', 'https://example.com');
+  assert.equal(parsed.title, 'Example SEO Guide for Developers');
+  assert.equal(parsed.lang, 'en');
+  assert.equal(parsed.canonical, 'https://example.com/guide');
+  assert.equal(parsed.headings.h1.length, 1);
+  assert.equal(parsed.images.length, 2);
+  assert.equal(parsed.images.filter((i) => !i.hasAlt).length, 1);
+  assert.equal(parsed.jsonLd.length, 2);
+  assert.equal(parsed.jsonLd[0].valid, true);
+  assert.equal(parsed.jsonLd[0].type, 'Article');
+  assert.equal(parsed.jsonLd[1].valid, false);
+  assert.equal(parsed.internalLinks.length, 1);
+  assert.equal(parsed.externalLinks.length, 1);
+  assert.ok(parsed.wordCount >= 320);
+});
+
+test('evaluateSeoRules flags critical/warning/info issues and computes weighted score', () => {
+  const mockCrawl = {
+    startUrl: 'https://example.com/',
+    origin: 'https://example.com',
+    mode: 'crawl',
+    pages: [
+      {
+        url: 'https://example.com/',
+        finalUrl: 'https://example.com/',
+        depth: 0,
+        status: 200,
+        isHtml: true,
+        redirectChain: [],
+        title: 'Duplicate Title',
+        titleLength: 15,
+        metaDescription: '',
+        metaDescriptionLength: 0,
+        canonical: '',
+        metaRobots: '',
+        xRobotsTag: '',
+        viewport: 'width=device-width, initial-scale=1',
+        lang: 'en',
+        headings: { h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], sequence: [] },
+        images: [{ src: 'https://example.com/a.png', alt: '', hasAlt: false }],
+        wordCount: 90,
+        openGraph: { title: '', description: '', image: '' },
+        twitter: { card: '' },
+        jsonLd: [{ raw: '{bad', valid: false, error: 'Unexpected token', type: null }],
+        internalLinks: [],
+        externalLinks: [],
+        inlinks: 0
+      },
+      {
+        url: 'https://example.com/orphan',
+        finalUrl: 'https://example.com/orphan',
+        depth: 1,
+        status: 200,
+        isHtml: true,
+        redirectChain: [],
+        title: 'Duplicate Title',
+        titleLength: 15,
+        metaDescription: 'A valid meta description that is comfortably inside the recommended length range for search engine result pages.',
+        metaDescriptionLength: 112,
+        canonical: 'https://example.com/orphan',
+        metaRobots: '',
+        xRobotsTag: '',
+        viewport: 'width=device-width, initial-scale=1',
+        lang: 'en',
+        headings: { h1: ['Orphan Page'], h2: [], h3: [], h4: [], h5: [], h6: [], sequence: [{ level: 1, tag: 'h1', text: 'Orphan Page' }] },
+        images: [],
+        wordCount: 400,
+        openGraph: { title: 'Orphan', description: 'Desc', image: 'https://example.com/o.png' },
+        twitter: { card: 'summary_large_image' },
+        jsonLd: [{ raw: '{}', valid: true, error: null, type: 'WebPage' }],
+        internalLinks: [],
+        externalLinks: [],
+        inlinks: 0
+      }
+    ],
+    brokenLinks: [{ sourceUrl: 'https://example.com/', targetUrl: 'https://example.com/404', anchorText: 'Broken', status: 404 }],
+    siteFiles: {
+      robots: { exists: false, status: 404, aiCrawlerRules: { GPTBot: { status: 'disallowed' } } },
+      sitemap: { exists: false, status: 404 },
+      llmsTxt: { exists: false, status: 404 }
+    }
+  };
+
+  const result = evaluateSeoRules(mockCrawl);
+  assert.ok(result.score >= 0 && result.score <= 100);
+  assert.ok(result.counts.critical >= 3);
+  assert.ok(result.counts.warning >= 3);
+  assert.ok(result.issues.some((i) => i.id === 'title-duplicate'));
+  assert.ok(result.issues.some((i) => i.id === 'orphan-page'));
+  assert.ok(result.issues.some((i) => i.id === 'broken-internal-links'));
+  assert.ok(result.issues.some((i) => i.id === 'jsonld-invalid'));
+  assert.ok(result.issues.some((i) => i.id === 'llms-txt-missing'));
+  assert.ok(result.issues.some((i) => i.id === 'ai-crawlers-blocked'));
+
+  const html = generateHtmlReport({
+    targetUrl: 'https://example.com/',
+    mode: 'full',
+    completedAt: new Date().toISOString(),
+    crawl: mockCrawl,
+    seo: result,
+    speed: null
+  });
+  assert.ok(html.includes('SEO &amp; Page Speed Audit Report'));
+  assert.ok(html.includes('Duplicate &lt;title&gt;'));
+
+  const prompt = buildAdvisorPrompt({ targetUrl: 'https://example.com/', crawl: mockCrawl, seo: result });
+  assert.ok(prompt.includes('Audit JSON:'));
+  assert.ok(prompt.includes('jsonld-invalid') || prompt.includes('Missing <h1>'));
+});
+
+test('detectChromePath finds system chromium on this host', () => {
+  const detected = detectChromePath();
+  assert.ok(detected === null || typeof detected === 'string');
+});

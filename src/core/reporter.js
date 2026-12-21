@@ -79,9 +79,10 @@ function groupIssuesByRule(issues) {
 
 function formatGroupTitle(group) {
   if (group.items.length <= 1) return group.title;
-  // Clean per-page parenthetical numbers when grouped (e.g., "Low word count (153 words)" -> "Low word count")
+  // Clean per-page parenthetical numbers/tags when grouped
   if (group.id === 'thin-content-severe') return 'Very thin content';
   if (group.id === 'thin-content') return 'Low word count';
+  if (group.id === 'og-tags-missing') return 'Missing Open Graph tag(s)';
   return group.title;
 }
 

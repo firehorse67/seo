@@ -155,8 +155,8 @@ function evaluateSeoRules(crawlResult) {
           ? 'The noindex directive tells search engines not to include your main page in search results.'
           : 'This page is intentionally hidden from search engines (common for /cart, login, or thank-you pages).',
         recommendation: isStart
-          ? 'Remove `noindex` from the robots meta tag or X-Robots-Tag header immediately so search engines can index this page.'
-          : 'Confirm this `noindex` is intentional; if this page should rank in search, remove `noindex`.',
+          ? 'Remove noindex from the robots meta tag or X-Robots-Tag header immediately so search engines can index this page.'
+          : 'Confirm this noindex is intentional; if this page should rank in search, remove noindex.',
         evidence: combinedRobots.trim(),
         impact: isStart ? 30 : 0
       });

@@ -2,6 +2,8 @@
 
 A local desktop SEO and Page Speed auditing application built with **Electron**, **Cheerio**, and **Google Lighthouse** — tuned for **Fedora Linux 45 (KDE Plasma / Wayland)**.
 
+![SEO & Page Speed Auditor Screenshot](docs/screenshot.png)
+
 ## Features
 
 - **Single-page & multi-page BFS crawling** (same-domain, configurable max pages, default 25)

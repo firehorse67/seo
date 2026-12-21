@@ -14,6 +14,7 @@ const { evaluateSeoRules } = require('../src/core/seo-rules');
 const { detectChromePath, parseLighthouseResult } = require('../src/core/speed-runner');
 const { generateHtmlReport, generateWikiNoteJson } = require('../src/core/reporter');
 const { buildAdvisorPrompt } = require('../src/core/ai-advisor');
+const { detectPlatform } = require('../src/core/platform-notes');
 
 test('sanitizeStartUrl adds https scheme and normalizes host', () => {
   assert.equal(sanitizeStartUrl('EXAMPLE.COM/about/'), 'https://example.com/about');
@@ -273,4 +274,124 @@ test('parseLighthouseResult extracts culprit URLs, LCP/CLS elements, clean TTFB,
   assert.equal(parsed.lcpElement.selector, 'img.hero');
   assert.equal(parsed.clsCulprits.length, 1);
   assert.equal(parsed.clsCulprits[0].score, 0.24);
+});
+
+test('seo-rules skips HTML checks on redirected and non-start noindex pages', () => {
+  const crawl = {
+    startUrl: 'https://example.com/',
+    origin: 'https://example.com',
+    mode: 'crawl',
+    pages: [
+      {
+        url: 'https://example.com/',
+        finalUrl: 'https://example.com/',
+        depth: 0,
+        status: 200,
+        isHtml: true,
+        redirectChain: [],
+        title: 'Example Consulting — Strategy & Delivery for Teams',
+        titleLength: 51,
+        metaDescription: 'We help Australian organisations design clear operating models, develop leaders, and deliver lasting change across complex teams.',
+        metaDescriptionLength: 130,
+        canonical: 'https://example.com/',
+        metaRobots: '',
+        xRobotsTag: '',
+        viewport: 'width=device-width, initial-scale=1',
+        lang: 'en',
+        headings: { h1: ['Example Consulting'], h2: [], h3: [], h4: [], h5: [], h6: [], sequence: [{ level: 1, tag: 'h1', text: 'Example Consulting' }] },
+        images: [],
+        wordCount: 450,
+        openGraph: { title: 'Example', description: 'Desc', image: 'https://example.com/og.png' },
+        twitter: { card: 'summary_large_image' },
+        jsonLd: [{ raw: '{}', valid: true, error: null, type: 'Organization' }],
+        internalLinks: [],
+        externalLinks: [],
+        inlinks: 1
+      },
+      {
+        url: 'https://example.com/services',
+        finalUrl: 'https://example.com/offerings',
+        depth: 1,
+        status: 200,
+        isHtml: true,
+        redirectChain: [{ url: 'https://example.com/services', status: 302, location: 'https://example.com/offerings' }],
+        title: 'Example Consulting — Strategy & Delivery for Teams',
+        titleLength: 51,
+        metaDescription: '',
+        metaDescriptionLength: 0,
+        canonical: '',
+        metaRobots: '',
+        xRobotsTag: '',
+        viewport: '',
+        lang: '',
+        headings: { h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], sequence: [] },
+        images: [],
+        wordCount: 0,
+        openGraph: { title: '', description: '', image: '' },
+        twitter: { card: '' },
+        jsonLd: [],
+        internalLinks: [],
+        externalLinks: [],
+        inlinks: 2
+      },
+      {
+        url: 'https://example.com/cart',
+        finalUrl: 'https://example.com/cart',
+        depth: 1,
+        status: 200,
+        isHtml: true,
+        redirectChain: [],
+        title: 'Cart',
+        titleLength: 4,
+        metaDescription: '',
+        metaDescriptionLength: 0,
+        canonical: '',
+        metaRobots: 'noindex',
+        xRobotsTag: '',
+        viewport: 'width=device-width, initial-scale=1',
+        lang: 'en',
+        headings: { h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], sequence: [] },
+        images: [],
+        wordCount: 80,
+        openGraph: { title: '', description: '', image: '' },
+        twitter: { card: '' },
+        jsonLd: [],
+        internalLinks: [],
+        externalLinks: [],
+        inlinks: 1
+      }
+    ],
+    brokenLinks: [],
+    siteFiles: {
+      robots: { exists: true, status: 200, aiCrawlerRules: {} },
+      sitemap: { exists: true, status: 200, urlCount: 3 },
+      llmsTxt: { exists: true, status: 200, length: 120 }
+    }
+  };
+
+  const seo = evaluateSeoRules(crawl);
+  // Redirected /services should only report single-redirect, not h1-missing or title-duplicate
+  assert.ok(seo.issues.some((i) => i.id === 'single-redirect' && i.url === 'https://example.com/services'));
+  assert.ok(!seo.issues.some((i) => i.id === 'h1-missing' && i.url === 'https://example.com/services'));
+  assert.ok(!seo.issues.some((i) => i.id === 'title-duplicate'));
+  // Non-start /cart with noindex should only emit Info robots-noindex, not thin-content/h1-missing/meta-description-missing
+  const cartNoindex = seo.issues.find((i) => i.id === 'robots-noindex' && i.url === 'https://example.com/cart');
+  assert.ok(cartNoindex && cartNoindex.severity === 'Info');
+  assert.ok(!seo.issues.some((i) => i.id === 'h1-missing' && i.url === 'https://example.com/cart'));
+  assert.ok(!seo.issues.some((i) => i.id === 'thin-content-severe' && i.url === 'https://example.com/cart'));
+});
+
+test('detectPlatform identifies Squarespace and WordPress from audit assets', () => {
+  const sqs = detectPlatform({
+    crawl: { pages: [{ url: 'https://example.com/', images: [{ src: 'https://images.squarespace-cdn.com/hero.jpg' }], internalLinks: [], externalLinks: [] }] },
+    speed: { results: { mobile: { opportunities: [{ items: [{ url: 'https://assets.squarespace.com/common.js' }] }] } } }
+  });
+  assert.equal(sqs.id, 'squarespace');
+  assert.equal(sqs.confidence, 'high');
+
+  const wp = detectPlatform({
+    crawl: { pages: [{ url: 'https://example.com/', images: [{ src: 'https://example.com/wp-content/uploads/a.jpg' }], internalLinks: [], externalLinks: [] }] },
+    speed: null
+  });
+  assert.equal(wp.id, 'wordpress');
 });

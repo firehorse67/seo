@@ -1,5 +1,7 @@
 'use strict';
 
+const { detectPlatform } = require('./platform-notes');
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -43,18 +45,59 @@ function formatAuDateTime(input) {
 }
 
 /**
- * Build a concise, plain-English priority list combining the highest-impact
- * SEO issues and worst Lighthouse/Core Web Vitals findings.
+ * Group repeated SEO issues by (id, severity, category) so multi-page reports
+ * stay concise and show each rule's explanation once with all affected URLs.
+ */
+function groupIssuesByRule(issues) {
+  const groups = new Map();
+  for (const issue of issues || []) {
+    const key = `${issue.id}::${issue.severity}::${issue.category}`;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        id: issue.id,
+        severity: issue.severity,
+        category: issue.category,
+        title: issue.title,
+        whyItMatters: issue.whyItMatters,
+        recommendation: issue.recommendation,
+        items: []
+      });
+    }
+    groups.get(key).items.push({
+      url: issue.url,
+      evidence: issue.evidence || '',
+      title: issue.title
+    });
+  }
+  const sevOrder = { Critical: 0, Warning: 1, Info: 2 };
+  return [...groups.values()].sort((a, b) => {
+    const diff = (sevOrder[a.severity] ?? 9) - (sevOrder[b.severity] ?? 9);
+    if (diff !== 0) return diff;
+    return b.items.length - a.items.length;
+  });
+}
+
+function formatGroupTitle(group) {
+  if (group.items.length <= 1) return group.title;
+  // Clean per-page parenthetical numbers when grouped (e.g., "Low word count (153 words)" -> "Low word count")
+  if (group.id === 'thin-content-severe') return 'Very thin content';
+  if (group.id === 'thin-content') return 'Low word count';
+  return group.title;
+}
+
+/**
+ * Build a concise, deduplicated, plain-English priority list combining the
+ * highest-impact SEO issue groups and worst Lighthouse/Core Web Vitals findings.
  */
 function buildTopPriorities(audit) {
   const priorities = [];
   const seo = audit.seo;
   const speed = audit.speed;
+  const grouped = seo?.issues?.length ? groupIssuesByRule(seo.issues) : [];
 
-  if (seo?.issues?.length) {
-    for (const issue of seo.issues.filter((i) => i.severity === 'Critical').slice(0, 2)) {
-      priorities.push(`SEO (${issue.severity}): ${issue.title} — ${issue.recommendation}`);
-    }
+  for (const g of grouped.filter((x) => x.severity === 'Critical').slice(0, 2)) {
+    const countLabel = g.items.length > 1 ? ` (${g.items.length} pages)` : '';
+    priorities.push(`SEO (Critical): ${formatGroupTitle(g)}${countLabel} — ${g.recommendation}`);
   }
 
   const mobile = speed?.results?.mobile;
@@ -73,10 +116,11 @@ function buildTopPriorities(audit) {
     }
   }
 
-  if (priorities.length < 3 && seo?.issues?.length) {
-    for (const issue of seo.issues.filter((i) => i.severity === 'Warning')) {
+  if (priorities.length < 3) {
+    for (const g of grouped.filter((x) => x.severity === 'Warning')) {
       if (priorities.length >= 3) break;
-      priorities.push(`SEO (${issue.severity}): ${issue.title} — ${issue.recommendation}`);
+      const countLabel = g.items.length > 1 ? ` (${g.items.length} pages)` : '';
+      priorities.push(`SEO (Warning): ${formatGroupTitle(g)}${countLabel} — ${g.recommendation}`);
     }
   }
 
@@ -92,10 +136,29 @@ function generateHtmlReport(audit) {
   const seo = audit.seo;
   const crawl = audit.crawl;
   const speed = audit.speed;
+  const platform = detectPlatform(audit);
   const topPriorities = buildTopPriorities(audit);
   const prioritiesHtml = topPriorities.length
     ? `<div class="card priority-card"><h3>Top Priorities</h3><ol class="priority-list">${topPriorities.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol></div>`
     : '';
+
+  const platformIntroHtml = `
+    <div class="card platform-card">
+      <div class="card-label">Site Architecture · Detected: ${escapeHtml(platform.name)}</div>
+      <p style="margin:0 0 8px;">${escapeHtml(platform.intro)}</p>
+      ${platform.platformLimits.length ? `<ul class="platform-limits">${platform.platformLimits.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}
+    </div>
+  `;
+
+  const platformConclusionHtml = `
+    <div class="card platform-card" style="margin-top:24px;">
+      <h3>Practical Next Steps (${escapeHtml(platform.name)})</h3>
+      <ul class="priority-list" style="margin-bottom:10px;">
+        ${platform.howToFix.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
+      </ul>
+      <p class="muted" style="margin:0; font-size:13px;"><strong>Summary:</strong> ${escapeHtml(platform.conclusion)}</p>
+    </div>
+  `;
 
   const categoryCards = seo
     ? Object.values(seo.categories).map((cat) => `
@@ -107,19 +170,30 @@ function generateHtmlReport(audit) {
     `).join('')
     : '';
 
-  const issueRows = seo && seo.issues.length
-    ? seo.issues.map((issue) => `
+  const groupedIssues = seo ? groupIssuesByRule(seo.issues) : [];
+  const issueRows = groupedIssues.length
+    ? groupedIssues.map((group) => {
+        const countBadge = group.items.length > 1
+          ? ` <span class="count-pill">${group.items.length} pages</span>`
+          : '';
+        const shown = group.items.slice(0, 15);
+        const remaining = group.items.length - shown.length;
+        const urlListHtml = group.items.length === 1
+          ? `<div class="muted small">${escapeHtml(group.category)} · ${escapeHtml(group.items[0].url)}</div>${group.items[0].evidence ? `<div class="evidence">${escapeHtml(group.items[0].evidence)}</div>` : ''}`
+          : `<div class="muted small">${escapeHtml(group.category)}</div>
+             <ul class="culprit-list">${shown.map((it) => `<li><code>${escapeHtml(it.url)}</code>${it.evidence ? ` <span class="muted">— ${escapeHtml(it.evidence)}</span>` : ''}</li>`).join('')}${remaining > 0 ? `<li class="muted">…and ${remaining} more</li>` : ''}</ul>`;
+        return `
       <tr>
-        <td><span class="badge badge-${escapeHtml(issue.severity.toLowerCase())}">${escapeHtml(issue.severity)}</span></td>
+        <td><span class="badge badge-${escapeHtml(group.severity.toLowerCase())}">${escapeHtml(group.severity)}</span></td>
         <td>
-          <strong>${escapeHtml(issue.title)}</strong>
-          <div class="muted small">${escapeHtml(issue.category)} · ${escapeHtml(issue.url)}</div>
-          ${issue.evidence ? `<div class="evidence">${escapeHtml(issue.evidence)}</div>` : ''}
+          <strong>${escapeHtml(formatGroupTitle(group))}</strong>${countBadge}
+          ${urlListHtml}
         </td>
-        <td>${escapeHtml(issue.whyItMatters)}</td>
-        <td>${escapeHtml(issue.recommendation)}</td>
+        <td>${escapeHtml(group.whyItMatters)}</td>
+        <td>${escapeHtml(group.recommendation)}</td>
       </tr>
-    `).join('')
+    `;
+      }).join('')
     : '<tr><td colspan="4" class="muted">No SEO issues recorded.</td></tr>';
 
   const pageRows = crawl && crawl.pages?.length
@@ -235,8 +309,12 @@ function generateHtmlReport(audit) {
   .status.ok { color: #34d399; }
   .status.warn { color: #fbbf24; }
   .status.bad { color: #f87171; }
-  .priority-card { border-left: 4px solid #38bdf8; margin-bottom: 20px; }
+  .priority-card { border-left: 4px solid #38bdf8; margin-bottom: 14px; }
   .priority-card h3 { margin: 0 0 8px; color: #e2e8f0; }
+  .platform-card { border-left: 4px solid #10b981; margin-bottom: 20px; }
+  .platform-card h3 { margin: 0 0 8px; color: #e2e8f0; }
+  .platform-limits { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: #94a3b8; }
+  .count-pill { display: inline-block; font-size: 11px; font-weight: 600; background: #334155; color: #e2e8f0; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
   .priority-list { margin: 0; padding-left: 20px; font-size: 13px; }
   .priority-list li { margin-bottom: 5px; }
   .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -249,7 +327,9 @@ function generateHtmlReport(audit) {
     .grid-4 { grid-template-columns: repeat(4, 1fr); gap: 10px; }
     .grid-vitals { grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .card, .vital, table { background: #f8fafc; border-color: #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
-    .priority-card h3 { color: #0f172a; }
+    .priority-card h3, .platform-card h3 { color: #0f172a; }
+    .platform-limits { color: #475569; }
+    .count-pill { background: #e2e8f0; color: #0f172a; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     h2, h3 { break-after: avoid; page-break-after: avoid; }
     th { background: #e2e8f0; color: #0f172a; }
@@ -274,12 +354,14 @@ function generateHtmlReport(audit) {
 
   ${prioritiesHtml}
 
+  ${platformIntroHtml}
+
   ${seo ? `
     <h2>SEO Overview</h2>
     <div class="grid-4">${categoryCards}</div>
-    <h2>Issues &amp; Recommendations (${seo.counts.total})</h2>
+    <h2>Issues &amp; Recommendations (${groupedIssues.length} rule${groupedIssues.length === 1 ? '' : 's'} · ${seo.counts.total} occurrence${seo.counts.total === 1 ? '' : 's'})</h2>
     <table>
-      <thead><tr><th>Severity</th><th>Issue</th><th>Why It Matters</th><th>Recommendation</th></tr></thead>
+      <thead><tr><th>Severity</th><th>Issue &amp; Affected URLs</th><th>Why It Matters</th><th>Recommendation</th></tr></thead>
       <tbody>${issueRows}</tbody>
     </table>
   ` : ''}
@@ -293,6 +375,8 @@ function generateHtmlReport(audit) {
   ` : ''}
 
   ${speed && speedHtml ? `<h2>Page Speed &amp; Core Web Vitals</h2>${speedHtml}` : ''}
+
+  ${platformConclusionHtml}
 </div>
 </body>
 </html>`;
@@ -318,10 +402,13 @@ function generateWikiNoteJson(audit) {
   const seo = audit.seo;
   const crawl = audit.crawl;
   const speed = audit.speed;
+  const platform = detectPlatform(audit);
+  const topPriorities = buildTopPriorities(audit);
 
   const summaryPairs = [
     `URL: ${targetUrl}`,
     `Date: ${displayDate}`,
+    `Platform: ${platform.name}`,
     `Mode: ${audit.mode || 'full'}`
   ];
   if (seo) {
@@ -340,6 +427,21 @@ function generateWikiNoteJson(audit) {
 
   const sections = [summaryPairs.join(' | ')];
 
+  if (topPriorities.length > 0) {
+    sections.push([
+      '## Top Priorities',
+      '',
+      ...topPriorities.map((p, idx) => `${idx + 1}. ${p}`)
+    ].join('\n'));
+  }
+
+  sections.push([
+    `## Site Architecture (${platform.name})`,
+    '',
+    platform.intro,
+    ...(platform.platformLimits.length ? ['', '**Platform notes:**', ...platform.platformLimits.map((l) => `- ${l}`)] : [])
+  ].join('\n'));
+
   if (seo) {
     const catRows = Object.values(seo.categories).map(
       (c) => `| ${c.name} | ${c.weight}% | ${c.score} | ${c.passed} | ${c.critical} | ${c.warning} | ${c.info} |`
@@ -352,19 +454,29 @@ function generateWikiNoteJson(audit) {
       ...catRows
     ].join('\n'));
 
-    if (seo.issues.length > 0) {
-      const issueBlocks = seo.issues.map((i) => {
+    const grouped = groupIssuesByRule(seo.issues);
+    if (grouped.length > 0) {
+      const issueBlocks = grouped.map((g) => {
+        const countLabel = g.items.length > 1 ? ` — ${g.items.length} pages` : '';
         const lines = [
-          `- **[${i.severity}] ${i.title}** (${i.category})`,
-          `  - URL: ${i.url}`,
-          `  - Why: ${i.whyItMatters}`,
-          `  - Fix: ${i.recommendation}`
+          `- **[${g.severity}] ${formatGroupTitle(g)}${countLabel}** (${g.category})`,
+          `  - Why: ${g.whyItMatters}`,
+          `  - Fix: ${g.recommendation}`
         ];
-        if (i.evidence) lines.push(`  - Evidence: \`${i.evidence.replace(/`/g, "'")}\``);
+        if (g.items.length === 1) {
+          lines.push(`  - URL: ${g.items[0].url}`);
+          if (g.items[0].evidence) lines.push(`  - Evidence: \`${g.items[0].evidence.replace(/`/g, "'")}\``);
+        } else {
+          lines.push('  - Affected URLs:');
+          for (const it of g.items.slice(0, 15)) {
+            lines.push(`    - \`${it.url}\`${it.evidence ? ` (${it.evidence.replace(/`/g, "'")})` : ''}`);
+          }
+          if (g.items.length > 15) lines.push(`    - …and ${g.items.length - 15} more`);
+        }
         return lines.join('\n');
       });
       sections.push([
-        `## Issues & Recommendations (${seo.counts.total})`,
+        `## Issues & Recommendations (${grouped.length} rules · ${seo.counts.total} occurrences)`,
         '',
         ...issueBlocks
       ].join('\n'));
@@ -466,7 +578,16 @@ function generateWikiNoteJson(audit) {
     sections.push(`## Lighthouse\n\nUnavailable: ${speed.error}`);
   }
 
+  sections.push([
+    `## Practical Next Steps (${platform.name})`,
+    '',
+    ...platform.howToFix.map((s) => `- ${s}`),
+    '',
+    `**Summary:** ${platform.conclusion}`
+  ].join('\n'));
+
   const tags = ['seo-audit', host.toLowerCase()];
+  if (platform.id !== 'generic') tags.push(platform.id);
   if (seo?.grade) tags.push(`grade-${seo.grade.toLowerCase()}`);
   if (speed?.results) tags.push('lighthouse');
   if (audit.mode === 'seo') tags.push('seo-only');

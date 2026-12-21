@@ -21,12 +21,23 @@ function clampScore(n) {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
+function isNoindexPage(page) {
+  const combined = `${page.metaRobots || ''} ${page.xRobotsTag || ''}`.toLowerCase();
+  return /\bnoindex\b/.test(combined);
+}
+
+function isRedirectedPage(page) {
+  return Array.isArray(page.redirectChain) && page.redirectChain.length > 0;
+}
+
 /**
  * Evaluate a crawlResult with the deterministic, weighted SEO rule engine.
  */
 function evaluateSeoRules(crawlResult) {
   const pages = crawlResult.pages || [];
   const htmlPages = pages.filter((p) => p.isHtml);
+  const nonRedirectedHtmlPages = htmlPages.filter((p) => !isRedirectedPage(p));
+  const indexableHtmlPages = nonRedirectedHtmlPages.filter((p) => !isNoindexPage(p));
   const siteFiles = crawlResult.siteFiles || { robots: {}, sitemap: {}, llmsTxt: {} };
   const brokenLinks = crawlResult.brokenLinks || [];
   const isMultiPage = (crawlResult.mode === 'crawl') || pages.length > 1;
@@ -72,11 +83,11 @@ function evaluateSeoRules(crawlResult) {
     });
   }
 
-  // Track duplicates across crawl
+  // Track duplicates across crawl (indexable, non-redirected pages only)
   const titleMap = new Map();
   const descMap = new Map();
 
-  for (const page of htmlPages) {
+  for (const page of indexableHtmlPages) {
     if (page.title) {
       const key = page.title.toLowerCase();
       if (!titleMap.has(key)) titleMap.set(key, []);
@@ -90,7 +101,7 @@ function evaluateSeoRules(crawlResult) {
   }
 
   // Per-page deduction scaling so large crawls don't unfairly zero-out every category
-  const pageScale = htmlPages.length > 0 ? Math.min(1, 3 / htmlPages.length) : 1;
+  const pageScale = indexableHtmlPages.length > 0 ? Math.min(1, 3 / indexableHtmlPages.length) : 1;
 
   // ---------------------------------------------------------------------------
   // 1. Metadata & Indexing (weight 35)
@@ -129,7 +140,44 @@ function evaluateSeoRules(crawlResult) {
     });
   }
 
-  for (const page of htmlPages) {
+  // Check robots directives on all non-redirected HTML pages first
+  for (const page of nonRedirectedHtmlPages) {
+    const combinedRobots = `${page.metaRobots || ''} ${page.xRobotsTag || ''}`.toLowerCase();
+    if (/\bnoindex\b/.test(combinedRobots)) {
+      const isStart = page.url === crawlResult.startUrl || page.depth === 0;
+      fail({
+        id: 'robots-noindex',
+        category: META,
+        severity: isStart ? 'Critical' : 'Info',
+        title: isStart ? 'Start page is marked noindex' : 'Page is marked noindex (excluded from SEO content checks)',
+        url: page.url,
+        whyItMatters: isStart
+          ? 'The noindex directive tells search engines not to include your main page in search results.'
+          : 'This page is intentionally hidden from search engines (common for /cart, login, or thank-you pages).',
+        recommendation: isStart
+          ? 'Remove `noindex` from the robots meta tag or X-Robots-Tag header immediately so search engines can index this page.'
+          : 'Confirm this `noindex` is intentional; if this page should rank in search, remove `noindex`.',
+        evidence: combinedRobots.trim(),
+        impact: isStart ? 30 : 0
+      });
+    } else if (/\bnofollow\b/.test(combinedRobots)) {
+      fail({
+        id: 'robots-nofollow',
+        category: META,
+        severity: 'Info',
+        title: 'Page is marked nofollow',
+        url: page.url,
+        whyItMatters: 'The nofollow directive prevents search engines from following links and passing link equity from this page.',
+        recommendation: 'Remove `nofollow` unless you intentionally want to prevent crawlers from following links on this page.',
+        evidence: combinedRobots.trim(),
+        impact: 3 * pageScale
+      });
+    } else {
+      pass(META);
+    }
+  }
+
+  for (const page of indexableHtmlPages) {
     // Title checks
     if (!page.title) {
       fail({
@@ -249,37 +297,6 @@ function evaluateSeoRules(crawlResult) {
       } else {
         pass(META);
       }
-    }
-
-    // Robots meta / X-Robots-Tag noindex/nofollow
-    const combinedRobots = `${page.metaRobots || ''} ${page.xRobotsTag || ''}`.toLowerCase();
-    if (/\bnoindex\b/.test(combinedRobots)) {
-      const isStart = page.url === crawlResult.startUrl || page.depth === 0;
-      fail({
-        id: 'robots-noindex',
-        category: META,
-        severity: isStart ? 'Critical' : 'Warning',
-        title: 'Page is marked noindex',
-        url: page.url,
-        whyItMatters: 'The noindex directive tells search engines not to include this page in search results.',
-        recommendation: 'Remove `noindex` from the robots meta tag or X-Robots-Tag header if this page should be discoverable in search.',
-        evidence: combinedRobots.trim(),
-        impact: isStart ? 30 : 8 * pageScale
-      });
-    } else if (/\bnofollow\b/.test(combinedRobots)) {
-      fail({
-        id: 'robots-nofollow',
-        category: META,
-        severity: 'Info',
-        title: 'Page is marked nofollow',
-        url: page.url,
-        whyItMatters: 'The nofollow directive prevents search engines from following links and passing link equity from this page.',
-        recommendation: 'Remove `nofollow` unless you intentionally want to prevent crawlers from following links on this page.',
-        evidence: combinedRobots.trim(),
-        impact: 3 * pageScale
-      });
-    } else {
-      pass(META);
     }
 
     // Mobile viewport & HTML lang
@@ -416,7 +433,7 @@ function evaluateSeoRules(crawlResult) {
     pass(STRUCT);
   }
 
-  for (const page of htmlPages) {
+  for (const page of indexableHtmlPages) {
     // H1 checks
     const h1Count = page.headings.h1.length;
     if (h1Count === 0) {
@@ -511,7 +528,7 @@ function evaluateSeoRules(crawlResult) {
   // ---------------------------------------------------------------------------
   const CONTENT = 'Content & Social';
 
-  for (const page of htmlPages) {
+  for (const page of indexableHtmlPages) {
     // Word count / thin content
     if (page.wordCount < 150) {
       fail({

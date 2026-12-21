@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEO &amp; Page Speed Auditor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">⚡</div>
+        <div>
+          <h1>SEO &amp; Page Speed Auditor</h1>
+          <div class="brand-sub">Local Electron Desktop Tool · Cheerio + Lighthouse</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span id="chromeStatusBadge" class="pill pill-muted">Checking Chromium…</span>
+        <span id="waylandBadge" class="pill pill-info hidden">Wayland</span>
+        <button id="openSettingsBtn" class="btn btn-secondary btn-sm" type="button">⚙ Settings</button>
+      </div>
+    </header>
+
+    <!-- Control Panel -->
+    <section class="panel controls-panel">
+      <form id="auditForm" class="audit-form">
+        <div class="url-row">
+          <input
+            id="urlInput"
+            type="text"
+            class="url-input"
+            placeholder="https://example.com"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+          <button id="runAuditBtn" type="submit" class="btn btn-primary">
+            Run Audit
+          </button>
+          <button id="cancelAuditBtn" type="button" class="btn btn-danger hidden">
+            Cancel
+          </button>
+        </div>
+
+        <div class="options-row">
+          <!-- Mode Selector -->
+          <div class="option-group">
+            <label class="option-label" for="modeSelect">Audit Mode</label>
+            <select id="modeSelect" class="select">
+              <option value="full" selected>Full Audit (SEO + Speed)</option>
+              <option value="seo">SEO Only (Fast)</option>
+              <option value="speed">Page Speed (Lighthouse)</option>
+            </select>
+          </div>
+
+          <!-- Speed Profile -->
+          <div class="option-group" id="speedProfileGroup">
+            <label class="option-label" for="speedProfileSelect">Lighthouse Profile</label>
+            <select id="speedProfileSelect" class="select">
+              <option value="both" selected>Mobile &amp; Desktop</option>
+              <option value="mobile">Mobile Only</option>
+              <option value="desktop">Desktop Only</option>
+            </select>
+          </div>
+
+          <!-- Crawl Toggle -->
+          <div class="option-group" id="crawlOptionsGroup">
+            <label class="checkbox-label">
+              <input id="crawlToggle" type="checkbox" />
+              <span>Multi-page crawl</span>
+            </label>
+            <div class="inline-num">
+              <label for="maxPagesInput" class="option-label-inline">Max pages</label>
+              <input id="maxPagesInput" type="number" min="2" max="200" value="25" class="num-input" disabled />
+            </div>
+          </div>
+
+          <!-- Robots toggle -->
+          <div class="option-group" id="robotsOptionGroup">
+            <label class="checkbox-label">
+              <input id="respectRobotsToggle" type="checkbox" checked />
+              <span>Respect robots.txt</span>
+            </label>
+          </div>
+
+          <!-- Export buttons -->
+          <div class="export-group">
+            <button id="exportHtmlBtn" type="button" class="btn btn-secondary btn-sm" disabled>Export HTML</button>
+            <button id="exportJsonBtn" type="button" class="btn btn-secondary btn-sm" disabled>Export JSON</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Progress / Live Log -->
+    <section id="progressSection" class="panel progress-panel hidden">
+      <div class="progress-header">
+        <div class="progress-title">
+          <span id="progressSpinner" class="spinner"></span>
+          <span id="progressMessage">Initializing audit…</span>
+        </div>
+        <button id="toggleLogBtn" type="button" class="btn-link">Hide Log</button>
+      </div>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill"></div>
+      </div>
+      <pre id="crawlLog" class="crawl-log"></pre>
+    </section>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" class="banner banner-error hidden"></div>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="empty-state">
+      <div class="empty-icon">🔍</div>
+      <h2>Ready to audit a website</h2>
+      <p>Enter a URL above to inspect on-page SEO, heading hierarchy, social tags, JSON-LD, <code>llms.txt</code>, AI crawler rules, internal links, and Lighthouse Core Web Vitals.</p>
+      <div class="empty-hints">
+        <span>⚡ Fast local Cheerio BFS crawler</span>
+        <span>📊 Weighted 0–100 SEO score</span>
+        <span>🚀 Google Lighthouse desktop &amp; mobile</span>
+        <span>📄 Self-contained HTML &amp; JSON exports</span>
+      </div>
+    </section>
+
+    <!-- Results Workspace -->
+    <main id="resultsSection" class="results-section hidden">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+        <button class="tab" data-tab="issues" role="tab" aria-selected="false">
+          Issues <span id="issuesCountBadge" class="tab-badge">0</span>
+        </button>
+        <button class="tab" data-tab="pages" role="tab" aria-selected="false">
+          Pages &amp; Links <span id="pagesCountBadge" class="tab-badge">0</span>
+        </button>
+        <button class="tab" data-tab="speed" role="tab" aria-selected="false">Page Speed / CWV</button>
+        <button class="tab" data-tab="ai" role="tab" aria-selected="false">AI Advisor</button>
+      </nav>
+
+      <!-- Tab: Overview -->
+      <section id="tab-overview" class="tab-pane active">
+        <div class="overview-grid">
+          <div class="card hero-score-card">
+            <div class="card-label">Overall SEO Score</div>
+            <div id="overallScoreValue" class="score-ring">--</div>
+            <div id="overallGradeText" class="muted">Not run</div>
+          </div>
+          <div id="categoryCards" class="category-grid"></div>
+        </div>
+
+        <div class="stats-row" id="quickStatsRow"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>Site-Level Files</h3>
+            <div id="siteFilesContent" class="kv-list"></div>
+          </div>
+          <div class="card">
+            <h3>AI Crawler Rules (robots.txt)</h3>
+            <div id="aiCrawlersContent" class="ai-crawler-grid"></div>
+          </div>
+        </div>
+
+        <div class="card hidden" id="robotsPreviewCard">
+          <div class="card-header-row">
+            <h3>robots.txt Preview</h3>
+            <span id="robotsUrlLabel" class="muted small"></span>
+          </div>
+          <pre id="robotsPreview" class="code-preview"></pre>
+        </div>
+      </section>
+
+      <!-- Tab: Issues -->
+      <section id="tab-issues" class="tab-pane">
+        <div class="filter-bar">
+          <div class="severity-filters">
+            <button class="filter-pill active" data-severity="All">All</button>
+            <button class="filter-pill sev-critical" data-severity="Critical">Critical</button>
+            <button class="filter-pill sev-warning" data-severity="Warning">Warning</button>
+            <button class="filter-pill sev-info" data-severity="Info">Info</button>
+          </div>
+          <select id="categoryFilter" class="select select-sm">
+            <option value="All">All Categories</option>
+            <option value="Metadata & Indexing">Metadata &amp; Indexing</option>
+            <option value="Structure & Accessibility">Structure &amp; Accessibility</option>
+            <option value="Content & Social">Content &amp; Social</option>
+            <option value="AI Visibility">AI Visibility</option>
+          </select>
+          <input id="issueSearchInput" type="search" class="search-input" placeholder="Search issues or URLs…" />
+        </div>
+        <div id="issuesList" class="issues-list"></div>
+      </section>
+
+      <!-- Tab: Pages & Internal Links -->
+      <section id="tab-pages" class="tab-pane">
+        <div id="brokenLinksCard" class="card hidden" style="margin-bottom:16px;">
+          <h3>Broken Internal Links</h3>
+          <div class="table-wrap">
+            <table id="brokenLinksTable">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Broken Target URL</th>
+                  <th>Found On</th>
+                  <th>Anchor Text</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Crawled Pages</h3>
+            <span id="crawlSummaryLabel" class="muted small"></span>
+          </div>
+          <div class="table-wrap">
+            <table id="pagesTable">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>URL</th>
+                  <th>Title</th>
+                  <th>Words</th>
+                  <th>Int / Ext</th>
+                  <th>Inlinks</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Page Speed -->
+      <section id="tab-speed" class="tab-pane">
+        <div id="speedContent"></div>
+      </section>
+
+      <!-- Tab: AI Advisor -->
+      <section id="tab-ai" class="tab-pane">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>AI Fix Advisor</h3>
+              <p class="muted small">Generates rewritten <code>&lt;title&gt;</code> &amp; <code>&lt;meta description&gt;</code> tags, suggested <code>alt</code> text, and a prioritized developer checklist from the audit JSON.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button id="aiConfigureBtn" type="button" class="btn btn-secondary btn-sm">Configure LLM</button>
+              <button id="runAiBtn" type="button" class="btn btn-primary btn-sm">Generate AI Checklist</button>
+            </div>
+          </div>
+          <div id="aiStatusText" class="muted small" style="margin-top:8px;"></div>
+          <div id="aiOutput" class="ai-output hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-backdrop" id="settingsBackdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Settings</h2>
+        <button id="closeSettingsBtn" type="button" class="btn-link">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="chromePathInput">Custom Chrome / Chromium Binary Path (optional)</label>
+          <input id="chromePathInput" type="text" class="text-input" placeholder="/usr/bin/chromium-browser" />
+          <div class="field-hint">Leave blank to auto-detect installed Chrome/Chromium on Fedora.</div>
+        </div>
+
+        <hr class="divider" />
+        <h3>AI Advisor (Optional)</h3>
+        <p class="muted small">Keys are stored locally in your OS app-data directory and never committed to Git.</p>
+
+        <div class="form-field">
+          <label for="aiProviderSelect">Provider</label>
+          <select id="aiProviderSelect" class="select">
+            <option value="gemini">Google Gemini API</option>
+            <option value="openai-compatible">OpenAI-Compatible / Local (Ollama, LM Studio)</option>
+          </select>
+        </div>
+
+        <div class="form-field" id="aiEndpointField">
+          <label for="aiEndpointInput">API Endpoint Base URL</label>
+          <input id="aiEndpointInput" type="text" class="text-input" placeholder="http://localhost:11434/v1" />
+        </div>
+
+        <div class="form-field">
+          <label for="aiModelInput">Model Name</label>
+          <input id="aiModelInput" type="text" class="text-input" placeholder="gemini-2.0-flash" />
+        </div>
+
+        <div class="form-field">
+          <label for="aiApiKeyInput">API Key</label>
+          <input id="aiApiKeyInput" type="password" class="text-input" placeholder="Optional for local Ollama endpoints" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelSettingsBtn" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="saveSettingsBtn" type="button" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

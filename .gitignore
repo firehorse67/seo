@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build & packaging outputs
+dist/
+out/
+release/
+
+# Environment & secrets
+.env
+.env.*
+*.local
+
+# Local audit reports & exports
+reports/
+*.audit.json
+*.report.html
+seo-report-*.html
+seo-report-*.json
+
+# App user data / caches
+.cache/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

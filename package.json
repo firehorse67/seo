@@ -1,0 +1,26 @@
+{
+  "name": "seo-speed-auditor",
+  "version": "1.0.0",
+  "description": "Local desktop SEO and Page Speed auditing application built with Electron, Cheerio, and Google Lighthouse.",
+  "main": "main.js",
+  "author": "firehorse67",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "start:wayland": "electron --enable-features=UseOzonePlatform --ozone-platform=wayland .",
+    "test": "node --test tests/*.test.js",
+    "dist:rpm": "electron-builder --linux rpm",
+    "dist:appimage": "electron-builder --linux AppImage"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "chrome-launcher": "^1.1.2",
+    "lighthouse": "^12.4.0"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

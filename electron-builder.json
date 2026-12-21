@@ -1,0 +1,45 @@
+{
+  "appId": "io.github.firehorse67.seo-auditor",
+  "productName": "SEO & Speed Auditor",
+  "directories": {
+    "output": "dist"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "src/**/*",
+    "package.json"
+  ],
+  "linux": {
+    "category": "Development",
+    "maintainer": "firehorse67",
+    "target": [
+      {
+        "target": "rpm",
+        "arch": ["x64"]
+      },
+      {
+        "target": "AppImage",
+        "arch": ["x64"]
+      }
+    ],
+    "desktop": {
+      "Name": "SEO & Speed Auditor",
+      "Comment": "Local desktop SEO and Lighthouse Page Speed auditor",
+      "Categories": "Development;WebDevelopment;"
+    }
+  },
+  "rpm": {
+    "depends": [
+      "libX11",
+      "libXcomposite",
+      "libXdamage",
+      "libXext",
+      "libXfixes",
+      "libXrandr",
+      "gtk3",
+      "nss",
+      "alsa-lib"
+    ]
+  }
+}

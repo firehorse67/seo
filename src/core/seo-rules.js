@@ -122,7 +122,7 @@ function evaluateSeoRules(crawlResult) {
       severity: 'Warning',
       title: 'Missing XML sitemap',
       url: siteFiles.sitemap?.url || `${crawlResult.origin}/sitemap.xml`,
-      whyItMatters: 'An XML sitemap helps search engines discover, crawl, and prioritize all important URLs reliably.',
+      whyItMatters: 'An XML sitemap helps search engines discover, crawl, and prioritise all important URLs reliably.',
       recommendation: 'Generate and publish a valid sitemap.xml listing canonical indexable URLs, and link to it from robots.txt.',
       evidence: `HTTP ${siteFiles.sitemap?.status || 0}`,
       impact: 8
@@ -139,7 +139,7 @@ function evaluateSeoRules(crawlResult) {
         title: 'Missing <title> tag',
         url: page.url,
         whyItMatters: 'The title tag is the strongest on-page relevance signal and the primary clickable headline shown in search results.',
-        recommendation: 'Add a unique, descriptive <title> between 50 and 60 characters summarizing the page topic.',
+        recommendation: 'Add a unique, descriptive <title> between 50 and 60 characters summarising the page topic.',
         evidence: 'No <title> found',
         impact: 18 * pageScale
       });
@@ -342,7 +342,7 @@ function evaluateSeoRules(crawlResult) {
           title: `Duplicate meta description across ${urls.length} pages`,
           url: urls[0],
           whyItMatters: 'Unique descriptions prevent boilerplate snippets and help users pick the most relevant page in search results.',
-          recommendation: `Customize the meta description on: ${urls.slice(0, 4).join(', ')}`,
+          recommendation: `Customise the meta description on: ${urls.slice(0, 4).join(', ')}`,
           evidence: `"${dupDesc.slice(0, 60)}..." (${urls.length} pages)`,
           impact: 5
         });
@@ -626,7 +626,7 @@ function evaluateSeoRules(crawlResult) {
       title: 'Missing llms.txt file',
       url: `${crawlResult.origin}/llms.txt`,
       whyItMatters: 'An emerging standard, /llms.txt gives AI assistants a concise Markdown index of your key pages and documentation.',
-      recommendation: 'Publish a concise /llms.txt file at the site root summarizing what your site offers with links to core pages.',
+      recommendation: 'Publish a concise /llms.txt file at the site root summarising what your site offers with links to core pages.',
       evidence: `HTTP ${siteFiles.llmsTxt?.status || 0}`,
       impact: 15
     });

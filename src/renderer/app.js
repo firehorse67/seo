@@ -110,7 +110,7 @@
   }
 
   function appendLog(line) {
-    const ts = new Date().toLocaleTimeString();
+    const ts = new Date().toLocaleTimeString('en-AU');
     el.crawlLog.textContent += `[${ts}] ${line}\n`;
     el.crawlLog.scrollTop = el.crawlLog.scrollHeight;
   }
@@ -621,7 +621,7 @@
         el.waylandBadge.classList.remove('hidden');
       }
     } catch (err) {
-      showError(`Initialization error: ${err.message}`);
+      showError(`Initialisation error: ${err.message}`);
     }
   }
 

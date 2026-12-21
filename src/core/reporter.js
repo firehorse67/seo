@@ -23,12 +23,31 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatAuDate(input) {
+  const d = input instanceof Date ? input : new Date(input || Date.now());
+  return d.toLocaleDateString('en-AU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function formatAuDateTime(input) {
+  const d = input instanceof Date ? input : new Date(input || Date.now());
+  const datePart = formatAuDate(d);
+  const timePart = d.toLocaleTimeString('en-AU', {
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+  return `${datePart}, ${timePart}`;
+}
+
 /**
  * Generate a clean, self-contained HTML audit report with no external dependencies.
  */
 function generateHtmlReport(audit) {
   const url = escapeHtml(audit.targetUrl || audit.crawl?.startUrl || audit.speed?.url || 'Unknown URL');
-  const generatedAt = escapeHtml(new Date(audit.completedAt || Date.now()).toLocaleString());
+  const generatedAt = escapeHtml(formatAuDateTime(audit.completedAt || Date.now()));
   const seo = audit.seo;
   const crawl = audit.crawl;
   const speed = audit.speed;
@@ -72,7 +91,7 @@ function generateHtmlReport(audit) {
     : '';
 
   let speedHtml = '';
-  if (speed && speed.results) {
+  if (speed && speed.results && Object.keys(speed.results).length > 0) {
     speedHtml = Object.entries(speed.results).map(([ff, data]) => {
       const vitals = Object.values(data.coreWebVitals || {}).map((v) => `
         <div class="vital vital-${escapeHtml(v.rating)}">
@@ -107,6 +126,8 @@ function generateHtmlReport(audit) {
         </div>
       `;
     }).join('');
+  } else if (speed && speed.error) {
+    speedHtml = `<div class="card"><p class="muted" style="margin:0;"><strong>Lighthouse unavailable:</strong> ${escapeHtml(speed.error)}</p></div>`;
   }
 
   return `<!DOCTYPE html>
@@ -149,7 +170,18 @@ function generateHtmlReport(audit) {
   .status.ok { color: #34d399; }
   .status.warn { color: #fbbf24; }
   .status.bad { color: #f87171; }
-  @media print { body { background: #fff; color: #0f172a; } .card, .vital, table { background: #f8fafc; border-color: #cbd5e1; } }
+  @media print {
+    body { background: #fff; color: #0f172a; padding: 16px; }
+    .card, .vital, table { background: #f8fafc; border-color: #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    h2, h3 { break-after: avoid; page-break-after: avoid; }
+    th { background: #e2e8f0; color: #0f172a; }
+    .muted { color: #475569; }
+    .evidence { background: #e2e8f0; color: #0f172a; }
+    .badge-critical { background: #fee2e2; color: #991b1b; }
+    .badge-warning { background: #fef3c7; color: #92400e; }
+    .badge-info { background: #e0f2fe; color: #075985; }
+  }
 </style>
 </head>
 <body>
@@ -181,7 +213,7 @@ function generateHtmlReport(audit) {
     </table>
   ` : ''}
 
-  ${speed ? `<h2>Page Speed &amp; Core Web Vitals</h2>${speedHtml}` : ''}
+  ${speed && speedHtml ? `<h2>Page Speed &amp; Core Web Vitals</h2>${speedHtml}` : ''}
 </div>
 </body>
 </html>`;
@@ -203,13 +235,14 @@ function generateWikiNoteJson(audit) {
 
   const completedDate = new Date(audit.completedAt || Date.now());
   const dateStr = completedDate.toISOString().slice(0, 10);
+  const displayDate = formatAuDate(completedDate);
   const seo = audit.seo;
   const crawl = audit.crawl;
   const speed = audit.speed;
 
   const summaryPairs = [
     `URL: ${targetUrl}`,
-    `Date: ${dateStr}`,
+    `Date: ${displayDate}`,
     `Mode: ${audit.mode || 'full'}`
   ];
   if (seo) {

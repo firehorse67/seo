@@ -193,7 +193,7 @@ test('evaluateSeoRules flags critical/warning/info issues and computes weighted 
   assert.ok(wikiNote.tags.includes('seo-audit'));
   assert.ok(wikiNote.tags.includes('example.com'));
   assert.equal(wikiNote.date, '2026-12-21');
-  assert.ok(wikiNote.content.startsWith('URL: https://example.com/ | Date: 2026-12-21'));
+  assert.ok(wikiNote.content.startsWith('URL: https://example.com/ | Date: 21 December 2026'));
   assert.ok(wikiNote.content.includes('## SEO Overview'));
   assert.ok(wikiNote.content.includes('## Issues & Recommendations'));
 

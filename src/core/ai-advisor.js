@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Build a structured prompt summarizing the failed SEO audit findings
+ * Build a structured prompt summarising the failed SEO audit findings
  * so any local or remote LLM can return rewritten meta tags, alt text, and a developer fix checklist.
  */
 function buildAdvisorPrompt(audit) {
@@ -32,7 +32,7 @@ function buildAdvisorPrompt(audit) {
     'You are a senior technical SEO engineer. Review the JSON audit results below and provide:',
     '1. Three improved `<title>` options (50-60 chars) and two `<meta name="description">` options (120-160 chars).',
     '2. Suggested `alt` text for any images missing alt attributes (based on filename/context, or note where manual review is needed).',
-    '3. A concise, prioritized developer fix checklist grouped by Quick Wins, High Impact, and Ongoing Polish.',
+    '3. A concise, prioritised developer fix checklist grouped by Quick Wins, High Impact, and Ongoing Polish.',
     '',
     'Audit JSON:',
     JSON.stringify(payload, null, 2)

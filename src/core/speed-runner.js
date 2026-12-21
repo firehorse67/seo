@@ -244,7 +244,11 @@ async function runSingleLighthouse(url, formFactor, chromePath, onProgress) {
     }
     return parseLighthouseResult(runnerResult.lhr, formFactor);
   } finally {
-    await chrome.kill().catch(() => {});
+    try {
+      await chrome.kill();
+    } catch {
+      // Ignore cleanup errors if Chromium already exited
+    }
   }
 }
 

@@ -12,7 +12,7 @@ const {
 } = require('../src/core/crawler');
 const { evaluateSeoRules } = require('../src/core/seo-rules');
 const { detectChromePath } = require('../src/core/speed-runner');
-const { generateHtmlReport } = require('../src/core/reporter');
+const { generateHtmlReport, generateWikiNoteJson } = require('../src/core/reporter');
 const { buildAdvisorPrompt } = require('../src/core/ai-advisor');
 
 test('sanitizeStartUrl adds https scheme and normalizes host', () => {
@@ -178,6 +178,24 @@ test('evaluateSeoRules flags critical/warning/info issues and computes weighted 
   });
   assert.ok(html.includes('SEO &amp; Page Speed Audit Report'));
   assert.ok(html.includes('Duplicate &lt;title&gt;'));
+
+  const wikiNote = generateWikiNoteJson({
+    targetUrl: 'https://example.com/',
+    mode: 'full',
+    completedAt: '2026-12-21T06:00:00.000Z',
+    crawl: mockCrawl,
+    seo: result,
+    speed: null
+  });
+  assert.equal(typeof wikiNote.title, 'string');
+  assert.equal(typeof wikiNote.content, 'string');
+  assert.ok(Array.isArray(wikiNote.tags));
+  assert.ok(wikiNote.tags.includes('seo-audit'));
+  assert.ok(wikiNote.tags.includes('example.com'));
+  assert.equal(wikiNote.date, '2026-12-21');
+  assert.ok(wikiNote.content.startsWith('URL: https://example.com/ | Date: 2026-12-21'));
+  assert.ok(wikiNote.content.includes('## SEO Overview'));
+  assert.ok(wikiNote.content.includes('## Issues & Recommendations'));
 
   const prompt = buildAdvisorPrompt({ targetUrl: 'https://example.com/', crawl: mockCrawl, seo: result });
   assert.ok(prompt.includes('Audit JSON:'));

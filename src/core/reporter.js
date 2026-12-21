@@ -187,6 +187,167 @@ function generateHtmlReport(audit) {
 </html>`;
 }
 
+/**
+ * Generate a Wiki-importable JSON note object ({ title, content, tags, date }).
+ * A leading "Key: Value | Key: Value" line in `content` is converted into a
+ * metadata table by the Wiki importer, and the remainder is parsed as Markdown.
+ */
+function generateWikiNoteJson(audit) {
+  const targetUrl = audit.targetUrl || audit.crawl?.startUrl || audit.speed?.url || 'Unknown URL';
+  let host = targetUrl;
+  try {
+    host = new URL(targetUrl).hostname;
+  } catch {
+    // keep raw string
+  }
+
+  const completedDate = new Date(audit.completedAt || Date.now());
+  const dateStr = completedDate.toISOString().slice(0, 10);
+  const seo = audit.seo;
+  const crawl = audit.crawl;
+  const speed = audit.speed;
+
+  const summaryPairs = [
+    `URL: ${targetUrl}`,
+    `Date: ${dateStr}`,
+    `Mode: ${audit.mode || 'full'}`
+  ];
+  if (seo) {
+    summaryPairs.push(`SEO Score: ${seo.score}/100 (${seo.grade})`);
+    summaryPairs.push(`Issues: ${seo.counts.critical} Critical, ${seo.counts.warning} Warning, ${seo.counts.info} Info`);
+  }
+  if (crawl) {
+    summaryPairs.push(`Pages Crawled: ${crawl.summary?.pagesCrawled ?? crawl.pages?.length ?? 0}`);
+  }
+  if (speed?.results?.mobile?.categoryScores?.performance !== undefined && speed?.results?.mobile?.categoryScores?.performance !== null) {
+    summaryPairs.push(`Mobile Perf: ${speed.results.mobile.categoryScores.performance}`);
+  }
+  if (speed?.results?.desktop?.categoryScores?.performance !== undefined && speed?.results?.desktop?.categoryScores?.performance !== null) {
+    summaryPairs.push(`Desktop Perf: ${speed.results.desktop.categoryScores.performance}`);
+  }
+
+  const sections = [summaryPairs.join(' | ')];
+
+  if (seo) {
+    const catRows = Object.values(seo.categories).map(
+      (c) => `| ${c.name} | ${c.weight}% | ${c.score} | ${c.passed} | ${c.critical} | ${c.warning} | ${c.info} |`
+    );
+    sections.push([
+      '## SEO Overview',
+      '',
+      '| Category | Weight | Score | Passed | Critical | Warning | Info |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+      ...catRows
+    ].join('\n'));
+
+    if (seo.issues.length > 0) {
+      const issueBlocks = seo.issues.map((i) => {
+        const lines = [
+          `- **[${i.severity}] ${i.title}** (${i.category})`,
+          `  - URL: ${i.url}`,
+          `  - Why: ${i.whyItMatters}`,
+          `  - Fix: ${i.recommendation}`
+        ];
+        if (i.evidence) lines.push(`  - Evidence: \`${i.evidence.replace(/`/g, "'")}\``);
+        return lines.join('\n');
+      });
+      sections.push([
+        `## Issues & Recommendations (${seo.counts.total})`,
+        '',
+        ...issueBlocks
+      ].join('\n'));
+    } else {
+      sections.push('## Issues & Recommendations\n\nNo SEO issues found.');
+    }
+  }
+
+  if (crawl?.siteFiles) {
+    const sf = crawl.siteFiles;
+    const aiRules = Object.entries(sf.robots?.aiCrawlerRules || {});
+    const blocked = aiRules.filter(([, r]) => r.status === 'disallowed' || r.status === 'disallowed-by-wildcard').map(([b]) => b);
+    const allowed = aiRules.filter(([, r]) => r.status === 'allowed').map(([b]) => b);
+
+    const sfLines = [
+      '## Site Files & AI Visibility',
+      '',
+      `- **robots.txt:** ${sf.robots?.exists ? `Found (HTTP ${sf.robots.status})` : `Missing (HTTP ${sf.robots?.status || 0})`}`,
+      `- **sitemap.xml:** ${sf.sitemap?.exists ? `Found (${sf.sitemap.urlCount} URLs)` : `Missing (HTTP ${sf.sitemap?.status || 0})`}`,
+      `- **llms.txt:** ${sf.llmsTxt?.exists ? `Found (${sf.llmsTxt.length} chars)` : 'Not found'}`
+    ];
+    if (blocked.length > 0) sfLines.push(`- **Blocked AI Crawlers:** ${blocked.join(', ')}`);
+    if (allowed.length > 0) sfLines.push(`- **Allowed AI Crawlers:** ${allowed.join(', ')}`);
+    sections.push(sfLines.join('\n'));
+  }
+
+  if (crawl?.pages?.length) {
+    const pageRows = crawl.pages.map((p) => {
+      const safeTitle = (p.title || '—').replace(/\|/g, '/');
+      return `| ${p.status || 'ERR'} | ${p.url} | ${safeTitle} | ${p.wordCount ?? 0} | ${p.internalLinks?.length ?? 0}/${p.externalLinks?.length ?? 0} | ${p.inlinks ?? 0} |`;
+    });
+    const parts = [
+      `## Crawled Pages (${crawl.pages.length})`,
+      '',
+      '| Status | URL | Title | Words | Int/Ext | Inlinks |',
+      '| --- | --- | --- | --- | --- | --- |',
+      ...pageRows
+    ];
+    if (crawl.brokenLinks?.length) {
+      parts.push('', `### Broken Internal Links (${crawl.brokenLinks.length})`, '');
+      for (const b of crawl.brokenLinks) {
+        parts.push(`- \`${b.status || 'ERR'}\` ${b.targetUrl} (from ${b.sourceUrl})`);
+      }
+    }
+    sections.push(parts.join('\n'));
+  }
+
+  if (speed?.results) {
+    for (const [ff, data] of Object.entries(speed.results)) {
+      const cs = data.categoryScores || {};
+      const vitalRows = Object.values(data.coreWebVitals || {}).map(
+        (v) => `| ${v.shortLabel} (${v.label}) | ${v.displayValue} | ${v.rating} |`
+      );
+      const speedLines = [
+        `## Lighthouse — ${ff.toUpperCase()}`,
+        '',
+        `- **Performance:** ${cs.performance ?? '—'}`,
+        `- **Accessibility:** ${cs.accessibility ?? '—'}`,
+        `- **Best Practices:** ${cs.bestPractices ?? '—'}`,
+        `- **SEO:** ${cs.seo ?? '—'}`,
+        '',
+        '| Metric | Value | Rating |',
+        '| --- | --- | --- |',
+        ...vitalRows
+      ];
+      if (data.opportunities?.length) {
+        speedLines.push('', '### Top Opportunities', '');
+        for (const o of data.opportunities) {
+          const savings = [
+            o.savingsMs ? `${o.savingsMs} ms` : '',
+            o.savingsBytes ? formatBytes(o.savingsBytes) : ''
+          ].filter(Boolean).join(', ');
+          speedLines.push(`- **${o.title}**${o.displayValue ? ` — ${o.displayValue}` : ''}${savings ? ` (est. savings: ${savings})` : ''}`);
+        }
+      }
+      sections.push(speedLines.join('\n'));
+    }
+  } else if (speed?.error) {
+    sections.push(`## Lighthouse\n\nUnavailable: ${speed.error}`);
+  }
+
+  const tags = ['seo-audit', host.toLowerCase()];
+  if (seo?.grade) tags.push(`grade-${seo.grade.toLowerCase()}`);
+  if (speed?.results) tags.push('lighthouse');
+  if (audit.mode === 'seo') tags.push('seo-only');
+
+  return {
+    title: `SEO Audit — ${host} (${dateStr})`,
+    content: sections.join('\n\n'),
+    tags: [...new Set(tags)],
+    date: dateStr
+  };
+}
+
 module.exports = {
-  generateHtmlReport
+  generateHtmlReport,
+  generateWikiNoteJson
 };

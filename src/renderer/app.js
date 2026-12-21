@@ -28,6 +28,7 @@
     runAuditBtn: document.getElementById('runAuditBtn'),
     cancelAuditBtn: document.getElementById('cancelAuditBtn'),
     exportHtmlBtn: document.getElementById('exportHtmlBtn'),
+    exportWikiBtn: document.getElementById('exportWikiBtn'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
     progressSection: document.getElementById('progressSection'),
     progressMessage: document.getElementById('progressMessage'),
@@ -411,6 +412,7 @@
     el.emptyState.classList.add('hidden');
     el.resultsSection.classList.remove('hidden');
     el.exportHtmlBtn.disabled = false;
+    el.exportWikiBtn.disabled = false;
     el.exportJsonBtn.disabled = false;
 
     renderOverview(report);
@@ -549,6 +551,13 @@
     const res = await api.exportReport({ format: 'html', report: currentReport });
     if (res.ok) appendLog(`Exported HTML report: ${res.filePath}`);
     else if (!res.canceled) showError(res.error || 'Failed to export HTML report.');
+  });
+
+  el.exportWikiBtn.addEventListener('click', async () => {
+    if (!currentReport) return;
+    const res = await api.exportReport({ format: 'wiki-json', report: currentReport });
+    if (res.ok) appendLog(`Exported Wiki JSON note: ${res.filePath}`);
+    else if (!res.canceled) showError(res.error || 'Failed to export Wiki JSON note.');
   });
 
   el.exportJsonBtn.addEventListener('click', async () => {

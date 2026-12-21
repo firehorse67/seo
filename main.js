@@ -7,7 +7,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { crawlSite, sanitizeStartUrl } = require('./src/core/crawler');
 const { evaluateSeoRules } = require('./src/core/seo-rules');
 const { detectChromePath, runSpeedAudit } = require('./src/core/speed-runner');
-const { generateHtmlReport } = require('./src/core/reporter');
+const { generateHtmlReport, generateWikiNoteJson } = require('./src/core/reporter');
 const { generateAiRecommendations } = require('./src/core/ai-advisor');
 
 // Fedora Linux / KDE Plasma Wayland friendliness
@@ -258,24 +258,35 @@ ipcMain.handle('report:export', async (_event, { format = 'html', report }) => {
     // fallback
   }
   const dateSlug = new Date().toISOString().slice(0, 10);
-  const ext = format === 'json' ? 'json' : 'html';
-  const defaultName = `seo-report-${hostSlug}-${dateSlug}.${ext}`;
+  const isHtml = format === 'html';
+  const isWiki = format === 'wiki-json';
+  const ext = isHtml ? 'html' : 'json';
+  const defaultName = isWiki
+    ? `seo-wiki-${hostSlug}-${dateSlug}.json`
+    : `seo-report-${hostSlug}-${dateSlug}.${ext}`;
 
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-    title: `Export Audit Report (${ext.toUpperCase()})`,
+    title: isWiki
+      ? 'Export Wiki Note (JSON)'
+      : `Export Audit Report (${ext.toUpperCase()})`,
     defaultPath: defaultName,
-    filters: ext === 'json'
-      ? [{ name: 'JSON Report', extensions: ['json'] }]
-      : [{ name: 'HTML Report', extensions: ['html'] }]
+    filters: isHtml
+      ? [{ name: 'HTML Report', extensions: ['html'] }]
+      : [{ name: 'JSON Report', extensions: ['json'] }]
   });
 
   if (canceled || !filePath) {
     return { ok: false, canceled: true };
   }
 
-  const content = ext === 'json'
-    ? JSON.stringify(report, null, 2)
-    : generateHtmlReport(report);
+  let content;
+  if (isHtml) {
+    content = generateHtmlReport(report);
+  } else if (isWiki) {
+    content = JSON.stringify(generateWikiNoteJson(report), null, 2);
+  } else {
+    content = JSON.stringify(report, null, 2);
+  }
 
   fs.writeFileSync(filePath, content, 'utf8');
   return { ok: true, filePath };

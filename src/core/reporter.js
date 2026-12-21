@@ -323,6 +323,9 @@ function generateHtmlReport(audit) {
   .culprit-list { margin: 6px 0 0; padding-left: 16px; font-size: 11px; list-style: disc; }
   .culprit-list li { margin-bottom: 3px; word-break: break-all; }
   .culprit-list code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .report-footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid #334155; text-align: center; font-size: 12px; color: #94a3b8; }
+  .report-footer a { color: #38bdf8; text-decoration: none; }
+  .report-footer a:hover { text-decoration: underline; }
   @media print {
     body { background: #fff; color: #0f172a; padding: 16px; }
     .grid-4 { grid-template-columns: repeat(4, 1fr); gap: 10px; }
@@ -331,6 +334,8 @@ function generateHtmlReport(audit) {
     .priority-card h3, .platform-card h3 { color: #0f172a; }
     .platform-limits { color: #475569; }
     .count-pill { background: #e2e8f0; color: #0f172a; }
+    .report-footer { border-top-color: #cbd5e1; color: #475569; }
+    .report-footer a { color: #0284c7; }
     tr { break-inside: avoid; page-break-inside: avoid; }
     h2, h3 { break-after: avoid; page-break-after: avoid; }
     th { background: #e2e8f0; color: #0f172a; }
@@ -378,6 +383,10 @@ function generateHtmlReport(audit) {
   ${speed && speedHtml ? `<h2>Page Speed &amp; Core Web Vitals</h2>${speedHtml}` : ''}
 
   ${platformConclusionHtml}
+
+  <footer class="report-footer">
+    Report by Gorey Media (<a href="https://goreymedia.com" target="_blank" rel="noopener noreferrer">goreymedia.com</a>) &middot; ${generatedAt}
+  </footer>
 </div>
 </body>
 </html>`;
@@ -586,6 +595,8 @@ function generateWikiNoteJson(audit) {
     '',
     `**Summary:** ${platform.conclusion}`
   ].join('\n'));
+
+  sections.push(`---\n\n*Report by Gorey Media ([goreymedia.com](https://goreymedia.com)) · ${formatAuDateTime(completedDate)}*`);
 
   const tags = ['seo-audit', host.toLowerCase()];
   if (platform.id !== 'generic') tags.push(platform.id);

@@ -73,6 +73,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'SEO & Page Speed Auditor',
+    icon: path.join(__dirname, 'src', 'renderer', 'icon.svg'),
     backgroundColor: '#0f172a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

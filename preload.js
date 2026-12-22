@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('seoApi', {
   cancelAudit: () => ipcRenderer.invoke('audit:cancel'),
   exportReport: (payload) => ipcRenderer.invoke('report:export', payload),
   requestAiRecommendations: (payload) => ipcRenderer.invoke('ai:recommend', payload),
+  copyText: (text) => ipcRenderer.invoke('clipboard:write-text', text),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
   onProgress: (callback) => {
     if (typeof callback !== 'function') return () => {};

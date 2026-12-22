@@ -3,14 +3,14 @@ main = "worker/index.js"
 compatibility_date = "2025-05-01"
 compatibility_flags = ["nodejs_compat"]
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-
-# Attach custom domain in Cloudflare Dashboard (or uncomment once DNS is ready):
+# Attach custom domain in Cloudflare:
 routes = [
   { pattern = "seo.goreyapps.com", custom_domain = true }
 ]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
 
 # Optional secrets (set via `npm run secret:psi` / `wrangler secret put`):
 #   PSI_API_KEY        - Google PageSpeed Insights API key (recommended for higher quota)

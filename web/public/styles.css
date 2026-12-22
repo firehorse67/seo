@@ -83,6 +83,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 }
 .checkbox-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .hint { color: var(--muted); }
+.turnstile-box:not(:empty) { margin-top: 10px; }
 
 .btn {
   display: inline-flex;

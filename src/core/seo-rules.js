@@ -31,13 +31,24 @@ function isRedirectedPage(page) {
 }
 
 /**
+ * Should this record's HTML be checked? A redirecting link is skipped, because its destination is
+ * audited as its own page. The start page, and a redirect that only adds or removes a trailing
+ * slash, have no separate record, so the page they land on is checked here.
+ */
+function hasAuditableContent(page) {
+  if (!isRedirectedPage(page) || page.depth === 0) return true;
+  const withoutSlash = (url) => String(url || '').replace(/\/(?=$|\?)/, '');
+  return withoutSlash(page.url) === withoutSlash(page.finalUrl);
+}
+
+/**
  * Evaluate a crawlResult with the deterministic, weighted SEO rule engine.
  */
 function evaluateSeoRules(crawlResult) {
   const pages = crawlResult.pages || [];
   const htmlPages = pages.filter((p) => p.isHtml);
-  const nonRedirectedHtmlPages = htmlPages.filter((p) => !isRedirectedPage(p));
-  const indexableHtmlPages = nonRedirectedHtmlPages.filter((p) => !isNoindexPage(p));
+  const auditableHtmlPages = htmlPages.filter(hasAuditableContent);
+  const indexableHtmlPages = auditableHtmlPages.filter((p) => !isNoindexPage(p));
   const siteFiles = crawlResult.siteFiles || { robots: {}, sitemap: {}, llmsTxt: {} };
   const brokenLinks = crawlResult.brokenLinks || [];
   const isMultiPage = (crawlResult.mode === 'crawl') || pages.length > 1;
@@ -83,7 +94,7 @@ function evaluateSeoRules(crawlResult) {
     });
   }
 
-  // Track duplicates across crawl (indexable, non-redirected pages only)
+  // Track duplicates across crawl (indexable, auditable pages only)
   const titleMap = new Map();
   const descMap = new Map();
 
@@ -140,8 +151,8 @@ function evaluateSeoRules(crawlResult) {
     });
   }
 
-  // Check robots directives on all non-redirected HTML pages first
-  for (const page of nonRedirectedHtmlPages) {
+  // Check robots directives on all auditable HTML pages first
+  for (const page of auditableHtmlPages) {
     const combinedRobots = `${page.metaRobots || ''} ${page.xRobotsTag || ''}`.toLowerCase();
     if (/\bnoindex\b/.test(combinedRobots)) {
       const isStart = page.url === crawlResult.startUrl || page.depth === 0;

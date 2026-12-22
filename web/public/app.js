@@ -9,6 +9,7 @@
     urlInput: document.getElementById('urlInput'),
     scanBtn: document.getElementById('scanBtn'),
     runSpeedToggle: document.getElementById('runSpeedToggle'),
+    turnstileBox: document.getElementById('turnstileBox'),
     statusBar: document.getElementById('statusBar'),
     statusText: document.getElementById('statusText'),
     errorBanner: document.getElementById('errorBanner'),
@@ -65,6 +66,54 @@
   function setError(msg) {
     el.errorBanner.textContent = msg || '';
     el.errorBanner.classList.toggle('hidden', !msg);
+  }
+
+  // -------------------------------------------------------------------------
+  // Turnstile bot protection (only active when the Worker returns a site key)
+  // -------------------------------------------------------------------------
+  let settleTurnstile = null;
+
+  function loadTurnstileScript() {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load the bot check. Please turn off any content blocker for this page and refresh.'));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function initTurnstile() {
+    const res = await fetch('/api/config');
+    const { turnstileSiteKey } = await res.json();
+    if (!turnstileSiteKey) return null;
+    await loadTurnstileScript();
+    const fail = () => settleTurnstile?.reject(new Error('The bot check did not complete. Please try again.'));
+    return window.turnstile.render(el.turnstileBox, {
+      sitekey: turnstileSiteKey,
+      action: 'scan',
+      theme: 'dark',
+      execution: 'execute',
+      appearance: 'interaction-only',
+      callback: (token) => settleTurnstile?.resolve(token),
+      'error-callback': fail,
+      'timeout-callback': fail
+    });
+  }
+
+  const turnstileReady = initTurnstile();
+  turnstileReady.catch(() => {}); // Reported when the visitor runs a scan
+
+  /** Get a fresh single-use token, or null when bot protection is off. */
+  async function getTurnstileToken() {
+    const widgetId = await turnstileReady;
+    if (widgetId === null) return null;
+    setStatus('Checking that you are not a bot…', true);
+    return new Promise((resolve, reject) => {
+      settleTurnstile = { resolve, reject };
+      window.turnstile.reset(widgetId);
+      window.turnstile.execute(widgetId);
+    });
   }
 
   function renderIssues() {
@@ -240,10 +289,12 @@
     setStatus('Running SEO quick scan…', true);
 
     try {
+      const turnstileToken = await getTurnstileToken();
+      setStatus('Running SEO quick scan…', true);
       const seoRes = await fetch('/api/seo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url })
+        body: JSON.stringify({ url, turnstileToken })
       });
       const seoData = await seoRes.json();
       if (!seoData.ok) {
@@ -271,7 +322,7 @@
             const spRes = await fetch('/api/speed', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ url: seoData.targetUrl, profile })
+              body: JSON.stringify({ url: seoData.targetUrl, profile, speedPass: seoData.speedPass })
             });
             const spData = await spRes.json();
             renderSpeedCard(profile, spData);

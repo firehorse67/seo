@@ -16,19 +16,33 @@ const AI_CRAWLERS = [
   'cohere-ai'
 ];
 
-function normalizeUrl(rawUrl, baseUrl) {
+/**
+ * Resolve a URL to the form that should be requested. Keeps the trailing slash, because
+ * many servers redirect between the two forms.
+ */
+function resolveUrl(rawUrl, baseUrl) {
   try {
     const parsed = baseUrl ? new URL(rawUrl, baseUrl) : new URL(rawUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
     parsed.hash = '';
     parsed.hostname = parsed.hostname.toLowerCase();
-    if (parsed.pathname.length > 1 && parsed.pathname.endsWith('/')) {
-      parsed.pathname = parsed.pathname.slice(0, -1);
-    }
     return parsed.toString();
   } catch {
     return null;
   }
+}
+
+/**
+ * Trim the trailing slash as well, for comparing or de-duplicating URLs. Never request this form.
+ */
+function normalizeUrl(rawUrl, baseUrl) {
+  const resolved = resolveUrl(rawUrl, baseUrl);
+  if (!resolved) return null;
+  const parsed = new URL(resolved);
+  if (parsed.pathname.length > 1 && parsed.pathname.endsWith('/')) {
+    parsed.pathname = parsed.pathname.slice(0, -1);
+  }
+  return parsed.toString();
 }
 
 /**
@@ -179,7 +193,7 @@ async function parseHtmlWithRewriter(response, pageUrl, origin) {
         const rel = (el.getAttribute('rel') || '').toLowerCase();
         if (/\bcanonical\b/.test(rel) && !canonical) {
           const href = (el.getAttribute('href') || '').trim();
-          canonical = href ? (normalizeUrl(href, pageUrl) || href) : '';
+          canonical = href ? (resolveUrl(href, pageUrl) || href) : '';
         }
       }
     })
@@ -204,7 +218,7 @@ async function parseHtmlWithRewriter(response, pageUrl, origin) {
         const hasAlt = el.hasAttribute('alt');
         const alt = hasAlt ? (el.getAttribute('alt') || '').trim() : '';
         images.push({
-          src: src ? (normalizeUrl(src, pageUrl) || src) : '',
+          src: src ? (resolveUrl(src, pageUrl) || src) : '',
           alt,
           hasAlt,
           isEmptyAlt: hasAlt && alt.length === 0,
@@ -230,20 +244,21 @@ async function parseHtmlWithRewriter(response, pageUrl, origin) {
       element(el) {
         const href = (el.getAttribute('href') || '').trim();
         if (!href || /^(mailto:|tel:|javascript:|data:|#)/i.test(href)) return;
-        const normalized = normalizeUrl(href, pageUrl);
-        if (!normalized) return;
+        const resolved = resolveUrl(href, pageUrl);
+        if (!resolved) return;
+        const key = normalizeUrl(resolved);
         const rel = (el.getAttribute('rel') || '').trim().toLowerCase();
         const nofollow = /\bnofollow\b/.test(rel);
         try {
-          if (new URL(normalized).origin === origin) {
-            if (!seenInternal.has(normalized)) {
-              seenInternal.add(normalized);
-              internalLinks.push({ url: normalized, text: '', rel, nofollow, status: null });
+          if (new URL(resolved).origin === origin) {
+            if (!seenInternal.has(key)) {
+              seenInternal.add(key);
+              internalLinks.push({ url: resolved, text: '', rel, nofollow, status: null });
             }
           } else {
-            if (!seenExternal.has(normalized)) {
-              seenExternal.add(normalized);
-              externalLinks.push({ url: normalized, text: '', rel, nofollow });
+            if (!seenExternal.has(key)) {
+              seenExternal.add(key);
+              externalLinks.push({ url: resolved, text: '', rel, nofollow });
             }
           }
         } catch {
@@ -315,6 +330,7 @@ async function parseHtmlWithRewriter(response, pageUrl, origin) {
 }
 
 module.exports = {
+  resolveUrl,
   normalizeUrl,
   parseRobotsTxt,
   parseHtmlWithRewriter

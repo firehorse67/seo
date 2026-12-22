@@ -17,7 +17,8 @@ const { buildAdvisorPrompt } = require('../src/core/ai-advisor');
 const { detectPlatform } = require('../src/core/platform-notes');
 
 test('sanitizeStartUrl adds https scheme and normalizes host', () => {
-  assert.equal(sanitizeStartUrl('EXAMPLE.COM/about/'), 'https://example.com/about');
+  // The trailing slash must survive: requesting the other form can trigger a redirect
+  assert.equal(sanitizeStartUrl('EXAMPLE.COM/about/'), 'https://example.com/about/');
   assert.equal(sanitizeStartUrl('http://example.com:80/test#section'), 'http://example.com/test');
   assert.throws(() => sanitizeStartUrl(''));
 });

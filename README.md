@@ -17,7 +17,7 @@ A local desktop SEO and Page Speed auditing application built with **Electron**,
   - Core Web Vitals (`LCP`, `CLS`, `INP`/`TBT`, `FCP`, `TTFB`, `SI`)
   - Category scores (Performance, Accessibility, Best Practices, SEO)
   - Top actionable opportunities with estimated time/byte savings
-- **Exports**: Save audit reports as **JSON** or a self-contained single-file **HTML report**
+- **Exports**: Save audit reports as a **PDF** (A4, no print dialog), a self-contained single-file **HTML report**, **JSON**, or a Wiki note
 - **Optional AI Advisor**: Configure Gemini API or any OpenAI-compatible local endpoint (e.g., Ollama / LM Studio) to generate rewritten `<title>` / `<meta description>` tags, suggested `alt` text, and a prioritised developer fix checklist. API keys are stored locally in your OS user-data directory and never committed.
 
 ## Prerequisites (Fedora Linux)
@@ -64,6 +64,7 @@ seo/
 │   │   ├── seo-rules.js      # Weighted 0–100 deterministic rule engine
 │   │   ├── speed-runner.js   # Programmatic Lighthouse runner + Chrome auto-detect
 │   │   ├── reporter.js       # Self-contained HTML report generator
+│   │   ├── pdf-exporter.js   # Renders the report to PDF in a hidden window
 │   │   └── ai-advisor.js     # Optional Gemini / OpenAI-compatible advisor
 │   └── renderer/
 │       ├── index.html        # Desktop UI layout & settings modal

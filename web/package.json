@@ -1,0 +1,12 @@
+{
+  "name": "seo-goreyapps-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Workers quick-scan web app for seo.goreyapps.com",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "secret:psi": "npx wrangler secret put PSI_API_KEY",
+    "secret:turnstile": "npx wrangler secret put TURNSTILE_SECRET"
+  }
+}

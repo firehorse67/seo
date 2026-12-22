@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free SEO &amp; Page Speed Quick Scan — Gorey Media</title>
+  <meta name="description" content="Run a fast, free SEO and Page Speed quick scan with Core Web Vitals, AI crawler checks, and platform-specific fixes by Gorey Media." />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icon.svg" alt="" class="logo" width="38" height="38" />
+        <div>
+          <h1>SEO &amp; Page Speed Quick Scan</h1>
+          <div class="sub">Powered by <a href="https://goreymedia.com" target="_blank" rel="noopener noreferrer">Gorey Media</a> · Single-page check + Google PageSpeed Insights</div>
+        </div>
+      </div>
+      <a class="btn btn-outline btn-sm" href="https://goreymedia.com" target="_blank" rel="noopener noreferrer">Need a Full Audit?</a>
+    </header>
+
+    <section class="panel">
+      <form id="scanForm" class="scan-form">
+        <input
+          id="urlInput"
+          type="text"
+          class="url-input"
+          placeholder="https://example.com"
+          autocomplete="off"
+          spellcheck="false"
+          required
+        />
+        <button id="scanBtn" type="submit" class="btn btn-primary">Run Quick Scan</button>
+      </form>
+      <div class="form-options">
+        <label class="checkbox-label">
+          <input id="runSpeedToggle" type="checkbox" checked />
+          <span>Include Mobile &amp; Desktop PageSpeed (Lighthouse)</span>
+        </label>
+        <span class="hint">Checks metadata, headings, Open Graph, JSON-LD, <code>robots.txt</code>, <code>sitemap.xml</code>, <code>llms.txt</code> &amp; AI bots.</span>
+      </div>
+    </section>
+
+    <div id="statusBar" class="status-bar hidden">
+      <span class="spinner"></span>
+      <span id="statusText">Running SEO quick scan…</span>
+    </div>
+
+    <div id="errorBanner" class="banner banner-error hidden"></div>
+
+    <main id="results" class="hidden">
+      <!-- SEO Overview -->
+      <section class="overview-grid">
+        <div class="card hero-score">
+          <div class="card-label">SEO Score</div>
+          <div id="overallScore" class="score-ring">--</div>
+          <div id="overallGrade" class="muted small"></div>
+        </div>
+        <div id="categoryCards" class="category-grid"></div>
+      </section>
+
+      <!-- Platform Detection -->
+      <section id="platformCard" class="card platform-card hidden"></section>
+
+      <!-- Site Files & AI Crawlers -->
+      <section class="two-col">
+        <div class="card">
+          <h3>Site-Level Files</h3>
+          <div id="siteFiles" class="kv-list"></div>
+        </div>
+        <div class="card">
+          <h3>AI Crawler Rules (robots.txt)</h3>
+          <div id="aiCrawlers" class="bot-grid"></div>
+        </div>
+      </section>
+
+      <!-- Issues -->
+      <section class="card" style="margin-bottom:18px;">
+        <div class="section-header">
+          <h3>Issues &amp; Recommendations <span id="issuesCount" class="count-pill">0</span></h3>
+          <div class="filters">
+            <button type="button" class="filter-pill active" data-sev="All">All</button>
+            <button type="button" class="filter-pill" data-sev="Critical">Critical</button>
+            <button type="button" class="filter-pill" data-sev="Warning">Warning</button>
+            <button type="button" class="filter-pill" data-sev="Info">Info</button>
+          </div>
+        </div>
+        <div id="issuesList" class="issues-list"></div>
+      </section>
+
+      <!-- PageSpeed / Core Web Vitals -->
+      <section id="speedSection" class="hidden">
+        <h2 class="section-title">Page Speed &amp; Core Web Vitals</h2>
+        <div id="speedCards"></div>
+      </section>
+
+      <!-- Platform Practical Next Steps -->
+      <section id="nextStepsCard" class="card platform-card hidden"></section>
+
+      <!-- CTA -->
+      <section class="card cta-card">
+        <div>
+          <h3>Want the full multi-page audit?</h3>
+          <p class="muted">Our desktop audit crawls your entire site (catching duplicate titles, redirects, broken links, and orphan pages) and delivers a print-ready PDF report tailored to your platform.</p>
+        </div>
+        <a class="btn btn-primary" href="https://goreymedia.com" target="_blank" rel="noopener noreferrer">Contact Gorey Media</a>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Report by Gorey Media (<a href="https://goreymedia.com" target="_blank" rel="noopener noreferrer">goreymedia.com</a>) · <span id="footerTimestamp"></span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

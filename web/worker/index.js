@@ -2,6 +2,7 @@
 
 const { evaluateSeoRules } = require('../../src/core/seo-rules');
 const { detectPlatform } = require('../../src/core/platform-notes');
+const { extractLcpElement, getAuditSavings } = require('../../src/core/lighthouse-audits');
 const { validatePublicUrl } = require('./ssrf');
 const { parseRobotsTxt, parseHtmlWithRewriter } = require('./parser');
 const { fetchWithRedirects, fetchSmallText } = require('./fetcher');
@@ -56,16 +57,14 @@ function parsePsiResponse(data, formFactor) {
   const opportunities = Object.values(audits)
     .filter((a) => {
       if (!a || a.score === null || a.score >= 0.9) return false;
-      const ms = Math.round(a.details?.overallSavingsMs || 0);
-      const bytes = Math.round(a.details?.overallSavingsBytes || 0);
-      return ms > 0 || bytes > 0;
+      const { savingsMs, savingsBytes } = getAuditSavings(a);
+      return savingsMs > 0 || savingsBytes > 0;
     })
     .map((a) => ({
       id: a.id,
       title: a.title,
       displayValue: a.displayValue || '',
-      savingsMs: Math.round(a.details?.overallSavingsMs || 0),
-      savingsBytes: Math.round(a.details?.overallSavingsBytes || 0),
+      ...getAuditSavings(a),
       items: (Array.isArray(a.details?.items) ? a.details.items : [])
         .slice(0, 5)
         .map((item) => ({
@@ -79,22 +78,7 @@ function parsePsiResponse(data, formFactor) {
     .sort((a, b) => (b.savingsMs - a.savingsMs) || (b.savingsBytes - a.savingsBytes))
     .slice(0, 8);
 
-  // Extract LCP element
-  let lcpElement = null;
-  const lcpAudit = audits['largest-contentful-paint-element'];
-  if (lcpAudit?.details?.items?.length) {
-    for (const entry of lcpAudit.details.items) {
-      const candidate = entry?.node ? entry : (Array.isArray(entry?.items) ? entry.items.find((s) => s?.node) : null);
-      if (candidate?.node) {
-        lcpElement = {
-          selector: candidate.node.selector || '',
-          snippet: (candidate.node.snippet || '').slice(0, 220),
-          label: candidate.node.nodeLabel || ''
-        };
-        break;
-      }
-    }
-  }
+  const lcpElement = extractLcpElement(audits);
 
   // Extract CLS culprits
   const clsCulprits = [];

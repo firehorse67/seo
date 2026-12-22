@@ -8,7 +8,7 @@ const { crawlSite, sanitizeStartUrl } = require('./src/core/crawler');
 const { evaluateSeoRules } = require('./src/core/seo-rules');
 const { detectChromePath, runSpeedAudit } = require('./src/core/speed-runner');
 const { generateHtmlReport, generateWikiNoteJson } = require('./src/core/reporter');
-const { generateAiRecommendations } = require('./src/core/ai-advisor');
+const { DEFAULT_GEMINI_MODEL, generateAiRecommendations } = require('./src/core/ai-advisor');
 
 // Fedora Linux / KDE Plasma Wayland friendliness
 if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
@@ -29,7 +29,7 @@ function loadSettings() {
     ai: {
       provider: 'gemini',
       endpoint: 'http://localhost:11434/v1',
-      model: 'gemini-2.0-flash',
+      model: DEFAULT_GEMINI_MODEL,
       apiKey: ''
     }
   };
@@ -37,11 +37,12 @@ function loadSettings() {
     const file = getSettingsPath();
     if (!fs.existsSync(file)) return defaults;
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return {
-      ...defaults,
-      ...raw,
-      ai: { ...defaults.ai, ...(raw.ai || {}) }
-    };
+    const ai = { ...defaults.ai, ...(raw.ai || {}) };
+    // The previous default was saved to disk, and Google has since shut that model down
+    if (ai.provider === 'gemini' && ai.model === 'gemini-2.0-flash') {
+      ai.model = DEFAULT_GEMINI_MODEL;
+    }
+    return { ...defaults, ...raw, ai };
   } catch {
     return defaults;
   }

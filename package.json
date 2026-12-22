@@ -13,14 +13,14 @@
     "dist:appimage": "electron-builder --linux AppImage"
   },
   "dependencies": {
-    "cheerio": "^1.0.0",
-    "chrome-launcher": "^1.1.2",
-    "lighthouse": "^12.4.0"
+    "cheerio": "^1.2.0",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.9.1"
   },
   "devDependencies": {
-    "electron": "^35.0.0"
+    "electron": "^45.8.2"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   }
 }

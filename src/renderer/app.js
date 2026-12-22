@@ -463,7 +463,7 @@
       el.chromePathInput.value = currentSettings.customChromePath || '';
       el.aiProviderSelect.value = currentSettings.ai?.provider || 'gemini';
       el.aiEndpointInput.value = currentSettings.ai?.endpoint || 'http://localhost:11434/v1';
-      el.aiModelInput.value = currentSettings.ai?.model || 'gemini-2.0-flash';
+      el.aiModelInput.value = currentSettings.ai?.model || 'gemini-3.6-flash';
       el.aiApiKeyInput.value = currentSettings.ai?.apiKey || '';
     }
     updateAiEndpointVisibility();

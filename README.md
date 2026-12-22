@@ -23,7 +23,7 @@ A local desktop SEO and Page Speed auditing application built with **Electron**,
 ## Prerequisites (Fedora Linux)
 
 ```bash
-# Node.js LTS & Chromium (auto-detected by Lighthouse)
+# Node.js 22.19 or later & Chromium (auto-detected by Lighthouse)
 sudo dnf install nodejs chromium
 ```
 

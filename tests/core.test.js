@@ -277,6 +277,41 @@ test('parseLighthouseResult extracts culprit URLs, LCP/CLS elements, clean TTFB,
   assert.equal(parsed.clsCulprits[0].score, 0.24);
 });
 
+test('parseLighthouseResult reads Lighthouse 13 insight audits', () => {
+  const parsed = parseLighthouseResult({
+    lighthouseVersion: '13.9.1',
+    categories: {},
+    audits: {
+      'lcp-breakdown-insight': {
+        id: 'lcp-breakdown-insight',
+        score: 1,
+        details: {
+          type: 'list',
+          items: [
+            { type: 'table', items: [{ subpart: 'timeToFirstByte', duration: 13 }] },
+            { type: 'node', selector: 'body > h1', snippet: '<h1>', nodeLabel: 'Heading' }
+          ]
+        }
+      },
+      'render-blocking-insight': {
+        id: 'render-blocking-insight',
+        title: 'Render-blocking requests',
+        score: 0,
+        metricSavings: { FCP: 1200, LCP: 1150 },
+        details: { type: 'table', items: [{ url: 'https://example.com/a.js', totalBytes: 200180, wastedMs: 1202 }] }
+      },
+      'network-dependency-tree-insight': {
+        id: 'network-dependency-tree-insight', score: 0, metricSavings: { LCP: 0 }, details: { type: 'list', items: [] }
+      }
+    }
+  }, 'mobile');
+
+  assert.deepEqual(parsed.lcpElement, { selector: 'body > h1', snippet: '<h1>', label: 'Heading' });
+  assert.deepEqual(parsed.opportunities.map((o) => o.id), ['render-blocking-insight']);
+  assert.equal(parsed.opportunities[0].savingsMs, 1200);
+  assert.equal(parsed.opportunities[0].items[0].url, 'https://example.com/a.js');
+});
+
 test('seo-rules skips HTML checks on redirected and non-start noindex pages', () => {
   const crawl = {
     startUrl: 'https://example.com/',

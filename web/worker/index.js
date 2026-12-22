@@ -3,9 +3,18 @@
 const { evaluateSeoRules } = require('../../src/core/seo-rules');
 const { detectPlatform } = require('../../src/core/platform-notes');
 const { validatePublicUrl } = require('./ssrf');
-const { normalizeUrl, parseRobotsTxt, parseHtmlWithRewriter } = require('./parser');
+const { parseRobotsTxt, parseHtmlWithRewriter } = require('./parser');
+const { fetchWithRedirects, fetchSmallText } = require('./fetcher');
+const {
+  isTurnstileEnabled,
+  verifyTurnstile,
+  createSpeedPass,
+  verifySpeedPass,
+  withinRateLimit
+} = require('./bot-protection');
 
-const USER_AGENT = 'GoreyMedia-SEO-QuickScan/1.0 (+https://seo.goreyapps.com)';
+const RATE_LIMIT_MESSAGE = 'Too many scans in a short time. Please wait a minute and try again.';
+const BOT_CHECK_MESSAGE = 'Bot verification failed. Please refresh and try again.';
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -15,90 +24,6 @@ function jsonResponse(body, status = 200) {
       'Cache-Control': 'no-store'
     }
   });
-}
-
-async function fetchWithRedirects(url, timeoutMs = 10000, maxRedirects = 6) {
-  const redirectChain = [];
-  let currentUrl = url;
-  const startedAt = Date.now();
-
-  for (let hop = 0; hop <= maxRedirects; hop++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(currentUrl, {
-        method: 'GET',
-        redirect: 'manual',
-        headers: {
-          'User-Agent': USER_AGENT,
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-AU,en;q=0.9'
-        },
-        signal: controller.signal
-      });
-
-      const location = res.headers.get('location');
-      if (res.status >= 300 && res.status < 400 && location) {
-        const nextUrl = normalizeUrl(location, currentUrl) || new URL(location, currentUrl).toString();
-        const check = validatePublicUrl(nextUrl);
-        if (!check.ok) {
-          throw new Error(`Redirect blocked: ${check.error}`);
-        }
-        redirectChain.push({ url: currentUrl, status: res.status, location: check.url });
-        currentUrl = check.url;
-        res.body?.cancel?.().catch(() => {});
-        continue;
-      }
-
-      return {
-        response: res,
-        finalUrl: currentUrl,
-        redirectChain,
-        responseTimeMs: Date.now() - startedAt
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw new Error('Too many redirects.');
-}
-
-async function fetchSmallText(url, timeoutMs = 6000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT },
-      signal: controller.signal
-    });
-    const contentType = res.headers.get('content-type') || '';
-    const text = res.ok ? (await res.text()).slice(0, 60000) : '';
-    return { ok: res.ok, status: res.status, contentType, text, url: res.url || url };
-  } catch {
-    return { ok: false, status: 0, contentType: '', text: '', url };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function verifyTurnstile(token, secret, ip) {
-  if (!secret) return true;
-  if (!token) return false;
-  const formData = new FormData();
-  formData.append('secret', secret);
-  formData.append('response', token);
-  if (ip) formData.append('remoteip', ip);
-
-  try {
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      body: formData
-    });
-    const data = await res.json();
-    return Boolean(data.success);
-  } catch {
-    return false;
-  }
 }
 
 function rateVital(metric, value) {
@@ -213,6 +138,11 @@ function parsePsiResponse(data, formFactor) {
 }
 
 async function handleSeoRequest(request, env) {
+  const clientIp = request.headers.get('CF-Connecting-IP') || '';
+  if (!(await withinRateLimit(env.SEO_RATE_LIMITER, clientIp))) {
+    return jsonResponse({ ok: false, error: RATE_LIMIT_MESSAGE }, 429);
+  }
+
   let payload;
   try {
     payload = await request.json();
@@ -220,22 +150,24 @@ async function handleSeoRequest(request, env) {
     return jsonResponse({ ok: false, error: 'Invalid JSON request body.' }, 400);
   }
 
-  const clientIp = request.headers.get('CF-Connecting-IP') || '';
-  const turnstileOk = await verifyTurnstile(payload.turnstileToken, env.TURNSTILE_SECRET, clientIp);
-  if (!turnstileOk) {
-    return jsonResponse({ ok: false, error: 'Bot verification failed. Please refresh and try again.' }, 403);
-  }
-
-  const checked = validatePublicUrl(payload.url);
+  // Check the URL first, so a typo does not use up the visitor's Turnstile token
+  const checked = validatePublicUrl(payload?.url);
   if (!checked.ok) {
     return jsonResponse({ ok: false, error: checked.error }, 400);
   }
 
-  const { url: targetUrl, origin } = checked;
+  if (!(await verifyTurnstile(payload.turnstileToken, env, clientIp))) {
+    return jsonResponse({ ok: false, error: BOT_CHECK_MESSAGE }, 403);
+  }
+
+  const targetUrl = checked.url;
 
   try {
-    const [pageFetch, robotsRes, llmsRes] = await Promise.all([
-      fetchWithRedirects(targetUrl),
+    // If the page redirects (e.g. example.com to www.example.com), audit the site it lands on
+    const pageFetch = await fetchWithRedirects(targetUrl);
+    const origin = new URL(pageFetch.finalUrl).origin;
+
+    const [robotsRes, llmsRes] = await Promise.all([
       fetchSmallText(`${origin}/robots.txt`),
       fetchSmallText(`${origin}/llms.txt`)
     ]);
@@ -328,7 +260,8 @@ async function handleSeoRequest(request, env) {
       completedAt: new Date().toISOString(),
       crawl: crawlResult,
       seo,
-      platform
+      platform,
+      speedPass: await createSpeedPass(targetUrl, env)
     });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message || 'Failed to audit URL.' }, 502);
@@ -336,6 +269,11 @@ async function handleSeoRequest(request, env) {
 }
 
 async function handleSpeedRequest(request, env) {
+  const clientIp = request.headers.get('CF-Connecting-IP') || '';
+  if (!(await withinRateLimit(env.SPEED_RATE_LIMITER, clientIp))) {
+    return jsonResponse({ ok: false, error: RATE_LIMIT_MESSAGE }, 429);
+  }
+
   let payload;
   try {
     payload = await request.json();
@@ -343,9 +281,13 @@ async function handleSpeedRequest(request, env) {
     return jsonResponse({ ok: false, error: 'Invalid JSON request body.' }, 400);
   }
 
-  const checked = validatePublicUrl(payload.url);
+  const checked = validatePublicUrl(payload?.url);
   if (!checked.ok) {
     return jsonResponse({ ok: false, error: checked.error }, 400);
+  }
+
+  if (!(await verifySpeedPass(payload.speedPass, checked.url, env))) {
+    return jsonResponse({ ok: false, error: BOT_CHECK_MESSAGE }, 403);
   }
 
   const strategy = payload.profile === 'desktop' ? 'desktop' : 'mobile';
@@ -386,6 +328,9 @@ export default {
     }
     if (request.method === 'POST' && url.pathname === '/api/speed') {
       return handleSpeedRequest(request, env);
+    }
+    if (url.pathname === '/api/config') {
+      return jsonResponse({ turnstileSiteKey: isTurnstileEnabled(env) ? env.TURNSTILE_SITE_KEY : null });
     }
     if (url.pathname === '/api/health') {
       return jsonResponse({ ok: true, service: 'seo.goreyapps.com' });

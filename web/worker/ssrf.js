@@ -29,7 +29,7 @@ function validatePublicUrl(rawInput) {
     return { ok: false, error: 'URLs with embedded credentials are not allowed.' };
   }
 
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
 
   if (
     host === 'localhost' ||
@@ -44,7 +44,7 @@ function validatePublicUrl(rawInput) {
   // Block private / loopback / link-local IPv4 literals
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
-    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
+    const [a, b, c] = [Number(ipv4Match[1]), Number(ipv4Match[2]), Number(ipv4Match[3])];
     if (
       a === 0 ||
       a === 10 ||
@@ -53,6 +53,8 @@ function validatePublicUrl(rawInput) {
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168) ||
+      (a === 192 && b === 0 && c === 0) ||
+      (a === 198 && (b === 18 || b === 19)) ||
       a >= 224
     ) {
       return { ok: false, error: 'Private or reserved IP addresses cannot be audited.' };

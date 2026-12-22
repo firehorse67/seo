@@ -21,9 +21,21 @@ npm run deploy
 # Higher Google PageSpeed Insights quota (free API key from Google Cloud Console)
 npm run secret:psi
 
-# Optional Cloudflare Turnstile bot protection
-npm run secret:turnstile
 ```
+
+## Bot protection
+
+- **Rate limits** (`[[ratelimits]]` in `wrangler.toml`): 10 SEO scans and 10 speed tests per minute per visitor IP address. Always on. Needs Wrangler 4.36 or later.
+- **Turnstile**: enforced only when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` are set, so a partial setup never blocks scans. The SEO scan verifies the token and returns a five-minute signed pass, which `/api/speed` requires for the same URL.
+
+The site key is already in `wrangler.toml`. To turn Turnstile on:
+
+1. Run `npm run deploy`. Scans keep working without a bot check at this point.
+2. Run `npm run secret:turnstile` and paste the secret key of the "goreyapps.com (Spin)" widget. Enforcement starts straight away.
+
+Do not set the secret before deploying: versions from before this change block every scan once a secret exists.
+
+To turn it off, empty `TURNSTILE_SITE_KEY` and deploy again.
 
 ## Local Dev
 

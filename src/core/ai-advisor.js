@@ -1,5 +1,7 @@
 'use strict';
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.6-flash';
+
 /**
  * Build a structured prompt summarising the failed SEO audit findings
  * so any local or remote LLM can return rewritten meta tags, alt text, and a developer fix checklist.
@@ -58,7 +60,7 @@ async function generateAiRecommendations(audit, settings = {}) {
     if (!apiKey) {
       throw new Error('Gemini API key is required. Configure it in AI Advisor settings.');
     }
-    const chosenModel = model || 'gemini-2.0-flash';
+    const chosenModel = model || DEFAULT_GEMINI_MODEL;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent`;
 
     const res = await fetch(url, {
@@ -68,8 +70,7 @@ async function generateAiRecommendations(audit, settings = {}) {
         'x-goog-api-key': apiKey
       },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.4 }
+        contents: [{ parts: [{ text: prompt }] }]
       })
     });
 
@@ -131,6 +132,7 @@ async function generateAiRecommendations(audit, settings = {}) {
 }
 
 module.exports = {
+  DEFAULT_GEMINI_MODEL,
   buildAdvisorPrompt,
   generateAiRecommendations
 };

@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const { execFileSync } = require('child_process');
+const { extractLcpElement, getAuditSavings } = require('./lighthouse-audits');
 
 const FEDORA_CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -102,28 +103,7 @@ function extractOpportunityItems(audit) {
  * Extract LCP element and CLS layout-shift culprits from Lighthouse diagnostics.
  */
 function extractDiagnosticCulprits(audits) {
-  let lcpElement = null;
-  const lcpAudit = audits['largest-contentful-paint-element'];
-  if (lcpAudit?.details?.items?.length) {
-    // Lighthouse nests LCP node inside a table section or directly in items[0].node
-    const flat = [];
-    for (const entry of lcpAudit.details.items) {
-      if (entry?.node) flat.push(entry);
-      else if (Array.isArray(entry?.items)) {
-        for (const sub of entry.items) {
-          if (sub?.node) flat.push(sub);
-        }
-      }
-    }
-    const first = flat[0];
-    if (first?.node) {
-      lcpElement = {
-        selector: first.node.selector || '',
-        snippet: (first.node.snippet || '').slice(0, 220),
-        label: first.node.nodeLabel || ''
-      };
-    }
-  }
+  const lcpElement = extractLcpElement(audits);
 
   const clsCulprits = [];
   const clsAudit = audits['layout-shift-elements'] || audits['layout-shifts'];
@@ -222,8 +202,7 @@ function parseLighthouseResult(lhr, formFactor) {
   const opportunities = Object.values(audits)
     .filter((a) => {
       if (!a || a.score === null || a.score >= 0.9) return false;
-      const savingsMs = Math.round(a.details?.overallSavingsMs || 0);
-      const savingsBytes = Math.round(a.details?.overallSavingsBytes || 0);
+      const { savingsMs, savingsBytes } = getAuditSavings(a);
       return savingsMs > 0 || savingsBytes > 0;
     })
     .map((a) => ({
@@ -232,8 +211,7 @@ function parseLighthouseResult(lhr, formFactor) {
       description: a.description,
       displayValue: a.displayValue || '',
       score: formatScore(a.score),
-      savingsMs: Math.round(a.details?.overallSavingsMs || 0),
-      savingsBytes: Math.round(a.details?.overallSavingsBytes || 0),
+      ...getAuditSavings(a),
       items: extractOpportunityItems(a)
     }))
     .sort((a, b) => (b.savingsMs - a.savingsMs) || (b.savingsBytes - a.savingsBytes))

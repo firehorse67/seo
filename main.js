@@ -8,6 +8,7 @@ const { crawlSite, sanitizeStartUrl } = require('./src/core/crawler');
 const { evaluateSeoRules } = require('./src/core/seo-rules');
 const { detectChromePath, runSpeedAudit } = require('./src/core/speed-runner');
 const { generateHtmlReport, generateWikiNoteJson } = require('./src/core/reporter');
+const { generatePdfReport } = require('./src/core/pdf-exporter');
 const { DEFAULT_GEMINI_MODEL, generateAiRecommendations } = require('./src/core/ai-advisor');
 
 // Fedora Linux / KDE Plasma Wayland friendliness
@@ -260,8 +261,9 @@ ipcMain.handle('report:export', async (_event, { format = 'html', report }) => {
   }
   const dateSlug = new Date().toISOString().slice(0, 10);
   const isHtml = format === 'html';
+  const isPdf = format === 'pdf';
   const isWiki = format === 'wiki-json';
-  const ext = isHtml ? 'html' : 'json';
+  const ext = isHtml || isPdf ? format : 'json';
   const defaultName = isWiki
     ? `seo-wiki-${hostSlug}-${dateSlug}.json`
     : `seo-report-${hostSlug}-${dateSlug}.${ext}`;
@@ -271,26 +273,30 @@ ipcMain.handle('report:export', async (_event, { format = 'html', report }) => {
       ? 'Export Wiki Note (JSON)'
       : `Export Audit Report (${ext.toUpperCase()})`,
     defaultPath: defaultName,
-    filters: isHtml
-      ? [{ name: 'HTML Report', extensions: ['html'] }]
-      : [{ name: 'JSON Report', extensions: ['json'] }]
+    filters: [{ name: `${ext.toUpperCase()} Report`, extensions: [ext] }]
   });
 
   if (canceled || !filePath) {
     return { ok: false, canceled: true };
   }
 
-  let content;
-  if (isHtml) {
-    content = generateHtmlReport(report);
-  } else if (isWiki) {
-    content = JSON.stringify(generateWikiNoteJson(report), null, 2);
-  } else {
-    content = JSON.stringify(report, null, 2);
-  }
+  try {
+    let content;
+    if (isPdf) {
+      content = await generatePdfReport(report);
+    } else if (isHtml) {
+      content = generateHtmlReport(report);
+    } else if (isWiki) {
+      content = JSON.stringify(generateWikiNoteJson(report), null, 2);
+    } else {
+      content = JSON.stringify(report, null, 2);
+    }
 
-  fs.writeFileSync(filePath, content, 'utf8');
-  return { ok: true, filePath };
+    fs.writeFileSync(filePath, content);
+    return { ok: true, filePath };
+  } catch (err) {
+    return { ok: false, error: `Export failed: ${err.message || String(err)}` };
+  }
 });
 
 ipcMain.handle('ai:recommend', async (_event, { report, settingsOverride }) => {

@@ -27,6 +27,7 @@
     respectRobotsToggle: document.getElementById('respectRobotsToggle'),
     runAuditBtn: document.getElementById('runAuditBtn'),
     cancelAuditBtn: document.getElementById('cancelAuditBtn'),
+    exportPdfBtn: document.getElementById('exportPdfBtn'),
     exportHtmlBtn: document.getElementById('exportHtmlBtn'),
     exportWikiBtn: document.getElementById('exportWikiBtn'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
@@ -431,6 +432,7 @@
     currentReport = report;
     el.emptyState.classList.add('hidden');
     el.resultsSection.classList.remove('hidden');
+    el.exportPdfBtn.disabled = false;
     el.exportHtmlBtn.disabled = false;
     el.exportWikiBtn.disabled = false;
     el.exportJsonBtn.disabled = false;
@@ -564,6 +566,18 @@
   el.cancelAuditBtn.addEventListener('click', async () => {
     await api.cancelAudit();
     appendLog('Cancellation requested…');
+  });
+
+  el.exportPdfBtn.addEventListener('click', async () => {
+    if (!currentReport) return;
+    el.exportPdfBtn.disabled = true;
+    try {
+      const res = await api.exportReport({ format: 'pdf', report: currentReport });
+      if (res.ok) appendLog(`Exported PDF report: ${res.filePath}`);
+      else if (!res.canceled) showError(res.error || 'Failed to export PDF report.');
+    } finally {
+      el.exportPdfBtn.disabled = false;
+    }
   });
 
   el.exportHtmlBtn.addEventListener('click', async () => {

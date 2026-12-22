@@ -2,7 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, dialog, shell } = require('electron');
 
 const { crawlSite, sanitizeStartUrl } = require('./src/core/crawler');
 const { evaluateSeoRules } = require('./src/core/seo-rules');
@@ -308,6 +308,18 @@ ipcMain.handle('ai:recommend', async (_event, { report, settingsOverride }) => {
     const aiSettings = { ...saved.ai, ...(settingsOverride || {}) };
     const result = await generateAiRecommendations(report, aiSettings);
     return { ok: true, result };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
+});
+
+ipcMain.handle('clipboard:write-text', async (_event, text) => {
+  if (typeof text !== 'string' || !text) {
+    return { ok: false, error: 'Nothing to copy.' };
+  }
+  try {
+    await clipboard.writeText(text);
+    return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
   }
